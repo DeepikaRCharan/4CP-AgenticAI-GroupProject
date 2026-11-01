@@ -4,7 +4,7 @@
 Recommends whether a flexible large-load facility in ERCOT should curtail
 during a likely 4CP interval, shows its evidence, and learns from outcomes.
 
-Blueprint: [docs/blueprint.md](docs/blueprint.md)
+Blueprint: [docs/Blueprint.md](docs/Blueprint.md)
 
 ## Structure
 - `sense/`    Steps 1–3: data ingest (hourly, 7 a.m.–7 p.m., June–Sept) and risk score
