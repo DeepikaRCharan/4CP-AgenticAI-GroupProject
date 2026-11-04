@@ -36,19 +36,23 @@ ACTUAL_COLUMN = "GEN SYSTEM WIDE"
 # ---------------------------------------------------------------- client
 
 
-def make_client(batch_size: int = 48):
+def make_client(batch_size: int = 48, sleep_seconds: float = 2.0, max_retries: int = 6):
     """An authenticated gridstatus ErcotAPI. Credentials come only from the environment.
 
     ``batch_size`` is how many archive files go in one download request. The
     gridstatus default (1,000) asks for a whole month of hourly forecasts in one
     zip, which ERCOT times out on (INC-007); 48 is two days of hourly postings.
+
+    ``sleep_seconds`` is the pause between downloads and the first retry wait,
+    doubling each retry. gridstatus's 0.2 s gave up on ERCOT's rate limit (HTTP 429)
+    within 1.5 s (INC-008); 2 s with 6 retries waits up to about 2 minutes.
     """
     load_env_file()
     check_ercot_credentials()
     # Not exported from the gridstatus package root (see INC-006).
     from gridstatus.ercot_api.ercot_api import ErcotAPI
 
-    return ErcotAPI(batch_size=batch_size)
+    return ErcotAPI(batch_size=batch_size, sleep_seconds=sleep_seconds, max_retries=max_retries)
 
 
 # ---------------------------------------------------------------- normalize (pure)

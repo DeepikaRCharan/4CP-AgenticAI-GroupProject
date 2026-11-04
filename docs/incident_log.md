@@ -119,7 +119,54 @@ what we changed, how we know it worked.
   hourly postings). `pull_ercot` works a week at a time, saves each week as it
   finishes, and reuses saved weeks on a rerun.
 - **How we know it worked:** `test_pull_runs_in_weekly_chunks_saves_each_and_resumes`
-  (offline), and the July 2025 rerun below.
+  (offline). The rerun saved week 1 (1–7 July), then hit INC-008.
+
+#### INC-008 · ERCOT rate limit stopped the pull in week 2 (2026-11-03)
+- **What we did:** Reran the weekly July 2025 pull after INC-007.
+- **What we expected:** All five weeks.
+- **What happened:** Week 1 finished and was saved. In week 2 the solar
+  download (NP4-737-CD) got HTTP 429 (rate limited). gridstatus waits
+  `sleep_seconds` (0.2 s) before the first retry and doubles it, so all three
+  retries were spent within about 1.5 s.
+- **What the system showed:** `Rate-limited: waiting 0.2 / 0.4 / 0.8 seconds
+  before retry 1/3, 2/3, 3/3`, then `Failed after 3 retries`, exit code 1.
+  Week 1's files stayed on disk.
+- **What we changed:** `make_client` sets `sleep_seconds=2.0` and
+  `max_retries=6`: 2 s between downloads, retry waits of 2, 4, 8, 16, 32 and
+  64 s.
+- **How we know it worked:** The resumed pull reused week 1 from disk ("already
+  pulled 2025-07-01 to 2025-07-08; reusing"), was rate-limited twice more,
+  recovered after 3 retries each time, and finished July in 2 min 18 s, exit 0.
+
+#### INC-009 · Hourly load ranks a different July day first than the official 4CP (2026-11-03)
+- **What we did:** Compared the July 2025 hourly actual load (NP6-345) with
+  ERCOT's official July 2025 4CP.
+- **What we expected:** The highest hour to fall on the 4CP day.
+- **What happened:** The highest hourly average was 2025-07-28, 15:00–16:00,
+  at 82,006 MW. The official 4CP was 2025-07-30 at 17:00 (81,908 MW, 15-minute,
+  excluding DC tie exports, Block Load Transfer exports and wholesale storage).
+  Hourly, 30 July peaked at 81,989 MW (17:00–18:00), 17 MW below 28 July. The
+  top five July days are all within 215 MW of each other.
+- **What the system showed:** At 07:00 on 30 July, the hourly month-to-date
+  peak is 28 July's 82,006 MW. A day that later became the official 4CP can
+  therefore look like it "did not beat the month's peak" in hourly data.
+- **What we changed:** Nothing yet. Raised for the team: score and label
+  against the official 4CP (Blueprint: "ground truth"), and decide whether the
+  baseline should alert within a margin of the month-to-date peak
+  (`SENSE_BASELINE_MARGIN_MW`) rather than only when it is beaten.
+- **How we know:** Figures from `data/processed/actual_load` and
+  `sense/reference/ercot_4cp_intervals.csv`.
+
+### Step 1 test pull, July 2025 (2026-11-03)
+
+All four datasets complete: actual load 744 hours with none missing, duplicated
+or late (posted daily at 05:50, 17.3 h median after the hour); 744 hourly
+postings each of load forecast, wind and solar with none missing. Two
+quirks, neither a gap: one wind posting (2025-07-03 14:55) had 156 rows instead
+of 216, so for its missing hours the snapshot uses the previous posting; and the
+31 July 23:00 wind and solar actuals arrive in the 1 August 00:55 posting,
+outside the pulled range. The ERCOT archive also has all four datasets for
+2023-06-15. No credential value appears in any log, data file or commit.
 
 ### Induced
 
@@ -188,8 +235,3 @@ quoted below. They use labelled synthetic data, no network. Run on 2026-11-03:
 - **How we know it worked:** `test_inc104_future_data_injected`, and
   `test_changing_future_data_does_not_change_the_snapshot` repeats it at four
   times, including the first morning of the month and 18:59.
-
-### Still to log
-
-- Step 1 test pull of July 2025: blocked until `.env` has the ERCOT
-  credentials. Its gaps, duplicates and publish delays go here when it runs.
