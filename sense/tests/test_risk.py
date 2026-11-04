@@ -113,3 +113,14 @@ def test_score_on_a_known_4cp_day():
     assert result.record.peak_probability == pytest.approx(expected["peak_probability"])
     assert result.record.baseline_alert == expected["baseline_alert"]
     assert result.record.likely_window.model_dump() == expected["likely_window"]
+
+
+def test_fixture_slice_reproduces_the_full_snapshot(cfg):
+    """The real-data fixture keeps only the rows the 30 July 07:00 snapshot uses."""
+    from sense.tests.capture_real_fixture import AS_OF, _slice
+    from sense.tests.synthetic import make_data
+
+    full = make_data(date(2025, 7, 1), 31)  # SYNTHETIC stand-in for the real pull
+    small = _slice(full, cfg)
+    assert build_snapshot(AS_OF, small, cfg).model_dump() == build_snapshot(AS_OF, full, cfg).model_dump()
+    assert len(small.load_forecast) < len(full.load_forecast) / 20
