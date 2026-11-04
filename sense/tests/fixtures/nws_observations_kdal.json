@@ -1,0 +1,68 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "id": "https://api.weather.gov/stations/KDAL/observations/2026-11-04T01:35:00+00:00",
+   "type": "Feature",
+   "properties": {
+    "@id": "https://api.weather.gov/stations/KDAL/observations/2026-11-04T01:35:00+00:00",
+    "station": "https://api.weather.gov/stations/KDAL",
+    "timestamp": "2026-11-04T01:35:00+00:00",
+    "temperature": {
+     "unitCode": "wmoUnit:degC",
+     "value": 18,
+     "qualityControl": "V"
+    },
+    "textDescription": "Clear"
+   }
+  },
+  {
+   "id": "https://api.weather.gov/stations/KDAL/observations/2026-11-04T00:45:00+00:00",
+   "type": "Feature",
+   "properties": {
+    "@id": "https://api.weather.gov/stations/KDAL/observations/2026-11-04T00:45:00+00:00",
+    "station": "https://api.weather.gov/stations/KDAL",
+    "timestamp": "2026-11-04T00:45:00+00:00",
+    "temperature": {
+     "unitCode": "wmoUnit:degC",
+     "value": 19,
+     "qualityControl": "V"
+    },
+    "textDescription": "Clear"
+   }
+  },
+  {
+   "id": "https://api.weather.gov/stations/KDAL/observations/2026-11-03T23:50:00+00:00",
+   "type": "Feature",
+   "properties": {
+    "@id": "https://api.weather.gov/stations/KDAL/observations/2026-11-03T23:50:00+00:00",
+    "station": "https://api.weather.gov/stations/KDAL",
+    "timestamp": "2026-11-03T23:50:00+00:00",
+    "temperature": {
+     "unitCode": "wmoUnit:degC",
+     "value": 21,
+     "qualityControl": "V"
+    },
+    "textDescription": "Mostly Cloudy"
+   }
+  },
+  {
+   "id": "https://api.weather.gov/stations/KDAL/observations/2026-11-03T23:45:00+00:00",
+   "type": "Feature",
+   "properties": {
+    "@id": "https://api.weather.gov/stations/KDAL/observations/2026-11-03T23:45:00+00:00",
+    "station": "https://api.weather.gov/stations/KDAL",
+    "timestamp": "2026-11-03T23:45:00+00:00",
+    "temperature": {
+     "unitCode": "wmoUnit:degC",
+     "value": 21,
+     "qualityControl": "V"
+    },
+    "textDescription": "Cloudy"
+   }
+  }
+ ],
+ "pagination": {
+  "next": "https://api.weather.gov/stations/KDAL/observations?cursor=eyJzIjoiMjAyNi0xMS0wM1QyMzo0NTowMCswMDowMCJ9"
+ }
+}
