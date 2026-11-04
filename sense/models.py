@@ -21,6 +21,7 @@ FlagKind = Literal[
     "missing",  # expected data not published by as_of (or ever, in a pull report)
     "late",  # published, but after the expected delay (pull report only)
     "duplicate",  # the same interval and publish time appears twice
+    "invalid",  # a value the hand-off schema rejects (e.g. negative MW)
     "stale",  # the newest forecast known at as_of is older than the threshold
     "partial_weather",  # some load centers have no temperature for an hour
     "no_month_peak",  # nothing published yet for this month
