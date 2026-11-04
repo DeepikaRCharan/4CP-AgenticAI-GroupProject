@@ -23,14 +23,16 @@ class MissingCredentialsError(RuntimeError):
 
 
 def load_env_file(
-    path: Path = REPO_ROOT / ".env",
+    path: Path | None = None,
     env: MutableMapping[str, str] | None = None,
 ) -> list[str]:
     """Copy KEY=VALUE lines from a .env file into ``env`` without overriding.
 
+    The file is ``path``, else $SENSE_ENV_FILE, else .env at the repo root.
     Returns the key *names* that were loaded, never the values.
     """
     env = os.environ if env is None else env
+    path = path or Path(os.environ.get("SENSE_ENV_FILE", REPO_ROOT / ".env"))
     if not path.is_file():
         return []
     loaded = []
