@@ -23,7 +23,7 @@ import pandas as pd
 
 from sense.config import CT, SenseConfig
 from sense.credentials import check_ercot_credentials, load_env_file
-from sense.store import dataset_path, save_frame
+from sense.store import dataset_path, load_frame, save_frame
 from sense.timeutil import day_start, series_to_ct
 
 log = logging.getLogger(__name__)
@@ -36,14 +36,19 @@ ACTUAL_COLUMN = "GEN SYSTEM WIDE"
 # ---------------------------------------------------------------- client
 
 
-def make_client():
-    """An authenticated gridstatus ErcotAPI. Credentials come only from the environment."""
+def make_client(batch_size: int = 48):
+    """An authenticated gridstatus ErcotAPI. Credentials come only from the environment.
+
+    ``batch_size`` is how many archive files go in one download request. The
+    gridstatus default (1,000) asks for a whole month of hourly forecasts in one
+    zip, which ERCOT times out on (INC-007); 48 is two days of hourly postings.
+    """
     load_env_file()
     check_ercot_credentials()
     # Not exported from the gridstatus package root (see INC-006).
     from gridstatus.ercot_api.ercot_api import ErcotAPI
 
-    return ErcotAPI()
+    return ErcotAPI(batch_size=batch_size)
 
 
 # ---------------------------------------------------------------- normalize (pure)
@@ -154,33 +159,58 @@ def pull_ercot(
     cfg: SenseConfig | None = None,
     api=None,
     save: bool = True,
+    chunk_days: int = 7,
+    resume: bool = True,
 ) -> dict[str, pd.DataFrame]:
     """Load, load forecast, wind and solar for [start, end), with publish times.
 
     Returns normalized frames keyed ``actual_load``, ``load_forecast``, ``wind``,
-    ``solar``. Raw and normalized copies go to data/raw/ and data/processed/.
+    ``solar``. Pulls ``chunk_days`` at a time and saves raw and normalized copies
+    of each chunk to data/raw/ and data/processed/. With ``resume``, chunks
+    already saved are read back instead of downloaded again.
     """
     cfg = cfg or SenseConfig.from_env()
     start_ts, end_ts = _as_day_start(start), _as_day_start(end)
     api = api or make_client()
 
-    raw = {
-        "actual_load": fetch_actual_load(api, start_ts, end_ts),
-        "load_forecast": api.get_load_forecast_by_model(start_ts, end=end_ts),
-        "wind": api.get_wind_actual_and_forecast_hourly(start_ts, end=end_ts),
-        "solar": api.get_solar_actual_and_forecast_hourly(start_ts, end=end_ts),
-    }
-    frames = {
-        "actual_load": normalize_actual_load(raw["actual_load"]),
-        "load_forecast": normalize_load_forecast(raw["load_forecast"]),
-        "wind": normalize_renewables(raw["wind"], WIND_FORECAST_COLUMN),
-        "solar": normalize_renewables(raw["solar"], SOLAR_FORECAST_COLUMN),
-    }
-    if save:
-        for name in frames:
-            save_frame(raw[name], dataset_path(cfg.raw_dir, name, start_ts, end_ts))
-            save_frame(frames[name], dataset_path(cfg.processed_dir, name, start_ts, end_ts))
-    return frames
+    parts: dict[str, list[pd.DataFrame]] = {name: [] for name in DATASETS}
+    for lo, hi in _chunks(start_ts, end_ts, chunk_days):
+        done = {n: dataset_path(cfg.processed_dir, n, lo, hi) for n in DATASETS}
+        if save and resume and all(p.exists() for p in done.values()):
+            log.info("already pulled %s to %s; reusing", lo.date(), hi.date())
+            for name, path in done.items():
+                parts[name].append(load_frame(path))
+            continue
+        log.info("pulling ERCOT %s to %s", lo.date(), hi.date())
+        raw = {
+            "actual_load": fetch_actual_load(api, lo, hi),
+            "load_forecast": api.get_load_forecast_by_model(lo, end=hi),
+            "wind": api.get_wind_actual_and_forecast_hourly(lo, end=hi),
+            "solar": api.get_solar_actual_and_forecast_hourly(lo, end=hi),
+        }
+        frames = {
+            "actual_load": normalize_actual_load(raw["actual_load"]),
+            "load_forecast": normalize_load_forecast(raw["load_forecast"]),
+            "wind": normalize_renewables(raw["wind"], WIND_FORECAST_COLUMN),
+            "solar": normalize_renewables(raw["solar"], SOLAR_FORECAST_COLUMN),
+        }
+        for name in DATASETS:
+            if save:  # saved per chunk, so a later failure keeps earlier weeks
+                save_frame(raw[name], dataset_path(cfg.raw_dir, name, lo, hi))
+                save_frame(frames[name], done[name])
+            parts[name].append(frames[name])
+    return {name: pd.concat(dfs, ignore_index=True) for name, dfs in parts.items()}
+
+
+DATASETS = ("actual_load", "load_forecast", "wind", "solar")
+
+
+def _chunks(start: pd.Timestamp, end: pd.Timestamp, days: int):
+    lo = start
+    while lo < end:
+        hi = min(_as_day_start((lo + pd.Timedelta(days=days, hours=12)).date()), end)
+        yield lo, hi
+        lo = hi
 
 
 def _as_day_start(value: date | pd.Timestamp) -> pd.Timestamp:

@@ -214,3 +214,58 @@ def test_gridstatus_imports_used_by_the_pull_exist():
         ACTUAL_SYSTEM_LOAD_BY_WEATHER_ZONE_ENDPOINT,
         ErcotAPI,
     )
+
+
+class _FakeErcotAPI:
+    """SYNTHETIC stand-in for gridstatus ErcotAPI; records each call's date range."""
+
+    def __init__(self):
+        self.calls = []
+
+    def _times(self, lo, hi):
+        start = pd.date_range(lo, hi, freq="h", inclusive="left")
+        return {"Interval Start": start, "Interval End": start + pd.Timedelta(hours=1),
+                "Publish Time": start - pd.Timedelta(minutes=30)}
+
+    def get_historical_data(self, endpoint, start_date, end_date, add_post_datetime=False, **kw):
+        self.calls.append(("actual", start_date, end_date))
+        days = pd.date_range(start_date - pd.Timedelta(days=1), end_date - pd.Timedelta(days=1), freq="D", inclusive="left")
+        rows = [{"OperDay": d.strftime("%m/%d/%Y"), "HourEnding": f"{he:02d}:00", "TOTAL": 70_000.0 + he, "DSTFlag": "N",
+                 "postDatetime": (d + pd.Timedelta(days=1, hours=5, minutes=50)).strftime("%Y-%m-%dT%H:%M:%S")}
+                for d in days for he in range(1, 25)]
+        return pd.DataFrame(rows)
+
+    def get_load_forecast_by_model(self, lo, end):
+        self.calls.append(("forecast", lo, end))
+        t = self._times(lo, end)
+        return pd.DataFrame({**t, "Model": "E", "System Total": 80_000.0, "In Use Flag": True})
+
+    def _renew(self, lo, end, col):
+        t = self._times(lo, end)
+        return pd.DataFrame({**t, "GEN SYSTEM WIDE": 5_000.0, col: 5_100.0})
+
+    def get_wind_actual_and_forecast_hourly(self, lo, end):
+        self.calls.append(("wind", lo, end))
+        return self._renew(lo, end, WIND_FORECAST_COLUMN)
+
+    def get_solar_actual_and_forecast_hourly(self, lo, end):
+        self.calls.append(("solar", lo, end))
+        return self._renew(lo, end, SOLAR_FORECAST_COLUMN)
+
+
+def test_pull_runs_in_weekly_chunks_saves_each_and_resumes(tmp_path):
+    from sense.ercot import pull_ercot
+
+    cfg = SenseConfig(data_dir=tmp_path)
+    api = _FakeErcotAPI()
+    frames = pull_ercot(date(2025, 7, 1), date(2025, 8, 1), cfg, api=api)
+    forecast_calls = [c for c in api.calls if c[0] == "forecast"]
+    assert [c[1].day for c in forecast_calls] == [1, 8, 15, 22, 29]
+    assert len(frames["actual_load"]) == 31 * 24
+    assert frames["actual_load"]["interval_start"].is_unique
+    assert len(list((tmp_path / "processed" / "load_forecast").glob("*.csv.gz"))) == 5
+
+    again = _FakeErcotAPI()
+    frames2 = pull_ercot(date(2025, 7, 1), date(2025, 8, 1), cfg, api=again)
+    assert again.calls == []  # everything reused from disk
+    assert len(frames2["load_forecast"]) == len(frames["load_forecast"])

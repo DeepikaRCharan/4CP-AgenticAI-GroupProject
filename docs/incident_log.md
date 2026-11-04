@@ -104,6 +104,23 @@ what we changed, how we know it worked.
   four datasets (24 actual-load hours, 4,608 load-forecast rows, 5,184 wind
   and 5,184 solar rows) in 10 seconds.
 
+#### INC-007 · Month-long ERCOT forecast download timed out (2026-11-03)
+- **What we did:** Pulled July 2025 in one call.
+- **What we expected:** One month of each dataset.
+- **What happened:** Actual load (31 files) downloaded. The load forecast has
+  744 hourly files, and gridstatus asks for up to 1,000 in a single zip
+  request. ERCOT did not answer within gridstatus's 15-second read timeout,
+  three tries in a row.
+- **What the system showed:** `Read timeout … retry 1/3, 2/3, 3/3`, then
+  `Failed after 3 retries … np3-565-cd/download` and
+  `ValueError: No objects to concatenate`. Exit code 1, and nothing saved,
+  because the pull only saved at the end.
+- **What we changed:** `make_client` asks for 48 files per request (two days of
+  hourly postings). `pull_ercot` works a week at a time, saves each week as it
+  finishes, and reuses saved weeks on a rerun.
+- **How we know it worked:** `test_pull_runs_in_weekly_chunks_saves_each_and_resumes`
+  (offline), and the July 2025 rerun below.
+
 ### Induced
 
 All four are in `sense/tests/test_induced.py`; run
