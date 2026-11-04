@@ -168,6 +168,23 @@ of 216, so for its missing hours the snapshot uses the previous posting; and the
 outside the pulled range. The ERCOT archive also has all four datasets for
 2023-06-15. No credential value appears in any log, data file or commit.
 
+### Baseline score on real data (2026-11-03)
+
+Calibrated on June 2025 (30 mornings at 07:00, all before the test day): ERCOT's
+peak forecast error had sd 2,471 MW and bias −496 MW (it ran high on average).
+Scored every July 2025 morning at 07:00 with those values:
+
+- **30 July (official 4CP, 17:00):** p = 0.74, baseline alert on, likely window
+  14:00–19:00 (contains 17:00). Forecast peak 84,099 MW at 16:00 vs
+  month-to-date peak 82,006 MW. Recorded in
+  `sense/tests/fixtures/real_ercot_2025-07/expected.json`, checked by
+  `test_score_on_a_known_4cp_day`.
+- **Whole month:** the alert fired on 17 of 31 days (same 17 had p ≥ 0.5). ERCOT's
+  morning forecast beat the month-to-date peak on most hot weekdays from 15 July,
+  so the baseline catches the 4CP day but with many false alarms. The likely
+  window is wide (usually 14:00–19:00) because one forecast error (2.5 GW) spans
+  most of the afternoon plateau. For Hima's evaluation and the threshold decision.
+
 ### Induced
 
 All four are in `sense/tests/test_induced.py`; run

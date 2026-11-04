@@ -3,7 +3,10 @@
 Run once after the July 2025 pull (needs data/processed/ from `python -m sense pull`
 and `python -m sense weather`):
 
-    .venv/bin/python -m sense.tests.capture_real_fixture --sd-mw <calibrated sd>
+    .venv/bin/python -m sense.tests.capture_real_fixture --sd-mw <sd> --bias-mw <bias>
+
+Use sd and bias from `python -m sense calibrate` on days BEFORE 2025-07-30 (June 2025),
+so the fixture only uses what was knowable that morning.
 
 It keeps only the rows a 07:00 snapshot on 2025-07-30 actually uses, checks that
 the slice gives exactly the same snapshot as the full data, and writes the score
@@ -58,8 +61,10 @@ def _slice(data: SenseData, cfg: SenseConfig) -> SenseData:
 def main(argv=None) -> None:
     p = argparse.ArgumentParser()
     p.add_argument("--sd-mw", type=float, required=True, help="forecast error sd from `python -m sense calibrate`")
+    p.add_argument("--bias-mw", type=float, required=True, help="forecast error bias from `python -m sense calibrate`")
+    p.add_argument("--calibrated-on", default="", help="the days sd and bias came from, for the record")
     args = p.parse_args(argv)
-    cfg = replace(SenseConfig.from_env(), forecast_error_sd_mw=args.sd_mw)
+    cfg = replace(SenseConfig.from_env(), forecast_error_sd_mw=args.sd_mw, forecast_error_bias_mw=args.bias_mw)
 
     full = SenseData.load(cfg.processed_dir)
     small = _slice(full, cfg)
@@ -72,6 +77,8 @@ def main(argv=None) -> None:
     expected = {
         "as_of": AS_OF.isoformat(),
         "forecast_error_sd_mw": args.sd_mw,
+        "forecast_error_bias_mw": args.bias_mw,
+        "calibrated_on": args.calibrated_on,
         "peak_probability": result.record.peak_probability,
         "baseline_alert": result.record.baseline_alert,
         "likely_window": result.record.likely_window.model_dump(),

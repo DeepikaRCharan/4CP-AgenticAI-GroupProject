@@ -20,8 +20,9 @@ ERCOT needs three variables in `.env` (the names gridstatus reads):
 .venv/bin/python -m sense probe --date 2023-06-15                     # does the archive go back that far?
 .venv/bin/python -m sense weather --start 2025-07-01 --end 2025-08-01 # Open-Meteo history
 .venv/bin/python -m sense weather --start 2026-06-01 --end 2026-06-02 --mode live   # NWS
-.venv/bin/python -m sense calibrate --start 2025-07-01 --end 2025-07-30
-SENSE_FORECAST_ERROR_SD_MW=<sd> .venv/bin/python -m sense score --as-of 2025-07-30T07:00-05:00
+.venv/bin/python -m sense calibrate --start 2025-06-01 --end 2025-07-01   # June 2025: sd 2471, bias -496
+SENSE_FORECAST_ERROR_SD_MW=2471 SENSE_FORECAST_ERROR_BIAS_MW=-496 \
+  .venv/bin/python -m sense score --as-of 2025-07-30T07:00-05:00
 ```
 
 Data goes to `data/raw/` and `data/processed/` (both git-ignored).

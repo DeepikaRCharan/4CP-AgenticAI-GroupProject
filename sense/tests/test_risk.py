@@ -102,7 +102,10 @@ def test_score_on_a_known_4cp_day():
     from sense.store import SenseData
 
     expected = json.loads((REAL_4CP_DAY / "expected.json").read_text())
-    cfg = SenseConfig(forecast_error_sd_mw=expected["forecast_error_sd_mw"])
+    cfg = SenseConfig(
+        forecast_error_sd_mw=expected["forecast_error_sd_mw"],
+        forecast_error_bias_mw=expected["forecast_error_bias_mw"],
+    )
     as_of = pd.Timestamp("2025-07-30 07:00", tz=CT)
     snap = build_snapshot(as_of, SenseData.load(REAL_4CP_DAY), cfg)
     result = score(snap, cfg)
