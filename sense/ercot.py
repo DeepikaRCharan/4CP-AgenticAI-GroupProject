@@ -40,7 +40,8 @@ def make_client():
     """An authenticated gridstatus ErcotAPI. Credentials come only from the environment."""
     load_env_file()
     check_ercot_credentials()
-    from gridstatus import ErcotAPI  # imported here so tests never need the network
+    # Not exported from the gridstatus package root (see INC-006).
+    from gridstatus.ercot_api.ercot_api import ErcotAPI
 
     return ErcotAPI()
 

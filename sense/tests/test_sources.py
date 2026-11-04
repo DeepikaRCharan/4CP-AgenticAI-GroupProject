@@ -205,3 +205,12 @@ def test_coverage_report_finds_gaps_duplicates_and_late_rows(july, cfg):
     assert rep["actual_load"]["missing_hours"] == ["2025-07-02 03:00 CDT"]
     assert rep["actual_load"]["late_hours"] == 1
     assert rep["load_forecast"]["duplicate_rows"] == 1
+
+
+def test_gridstatus_imports_used_by_the_pull_exist():
+    """INC-006: the pull failed because ErcotAPI is not exported from gridstatus's root."""
+    from gridstatus import Ercot  # noqa: F401
+    from gridstatus.ercot_api.ercot_api import (  # noqa: F401
+        ACTUAL_SYSTEM_LOAD_BY_WEATHER_ZONE_ENDPOINT,
+        ErcotAPI,
+    )

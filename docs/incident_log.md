@@ -88,6 +88,22 @@ what we changed, how we know it worked.
   Either reading puts all 12 intervals between 15:45 and 18:00, inside the
   7 a.m.–7 p.m. window (`test_every_4cp_falls_inside_the_scan_window`).
 
+#### INC-006 · First real ERCOT pull failed on an import (2026-11-03)
+- **What we did:** Ran `python -m sense pull --start 2025-07-01 --end 2025-08-01`
+  once `.env` had credentials.
+- **What we expected:** The July 2025 pull to start.
+- **What happened:** It stopped in under a second with
+  `ImportError: cannot import name 'ErcotAPI' from 'gridstatus'`. gridstatus
+  0.37 does not export `ErcotAPI` from its package root. The offline tests never
+  built a real client, so they could not catch it.
+- **What the system showed:** The traceback above, exit code 1. It failed
+  before any network call, so no credentials were sent.
+- **What we changed:** `sense/ercot.py` imports it from
+  `gridstatus.ercot_api.ercot_api`. Added `test_gridstatus_imports_used_by_the_pull_exist`.
+- **How we know it worked:** A one-day probe for 2025-07-15 then pulled all
+  four datasets (24 actual-load hours, 4,608 load-forecast rows, 5,184 wind
+  and 5,184 solar rows) in 10 seconds.
+
 ### Induced
 
 All four are in `sense/tests/test_induced.py`; run
