@@ -1,0 +1,17 @@
+{
+  "as_of": "2025-07-30T07:00:00-05:00",
+  "forecast_error_sd_mw": 2471.0,
+  "forecast_error_bias_mw": -496.0,
+  "calibrated_on": "2025-06-01..2025-06-30, 07:00 scans",
+  "peak_probability": 0.7409457821328984,
+  "baseline_alert": true,
+  "likely_window": {
+    "start_hour": 14,
+    "end_hour": 19
+  },
+  "top_drivers": [
+    "Forecast peak 84,099 MW at 16:00 vs month-to-date peak 82,006 MW (+2,093 MW, +2.6%)",
+    "Forecast net load peak 56,667 MW at 18:00 (wind 3,359 MW, solar 25,887 MW at the load peak)",
+    "Temperature forecast at 16:00: Austin 105°F, Dallas 106°F, Houston 102°F, San Antonio 101°F"
+  ]
+}
