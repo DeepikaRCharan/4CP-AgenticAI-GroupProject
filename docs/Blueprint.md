@@ -28,7 +28,7 @@ Nine steps in three stages. Three are agents; the rest is code. The LLM never fo
 
    Code, hourly, 7 a.m.–7 p.m., June–Sept
 
-   Pull, clean, align everything to hourly intervals, and track this month’s peak so far. Only the 7 a.m.–7 p.m. window is kept.
+   Pull, clean, align everything to hourly intervals, and track this month’s peak so far. Raw and processed files keep full days for auditing; snapshots and decisions use only the 7 a.m.–7 p.m. window.
 
    A replay clock serves only data stamped before the simulated “now,” with dates masked. This is what keeps the backtest honest.
 

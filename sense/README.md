@@ -38,7 +38,6 @@ Data goes to `data/raw/` and `data/processed/` (both git-ignored).
 | `risk.py` | Features, the baseline score, and `calibrate_forecast_error`. |
 | `schedule.py` | Scan times and one end-to-end scan. |
 | `fourcp.py` | Official ERCOT 4CP intervals → `reference/ercot_4cp_intervals.csv`. |
-| `models.py` | **Provisional** models not in `schemas/` yet (snapshot, forecast rows, flags). |
 | `quality.py` | Coverage report for a pull: gaps, duplicates, late rows. |
 
 ## Point-in-time rule

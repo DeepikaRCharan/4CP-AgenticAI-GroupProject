@@ -13,8 +13,8 @@ from datetime import date
 
 import pandas as pd
 
+from schemas import RiskResult, Snapshot
 from sense.config import CT, SenseConfig
-from sense.models import RiskResult, Snapshot
 from sense.timeutil import as_ct, day_start, next_day_start
 
 log = logging.getLogger(__name__)

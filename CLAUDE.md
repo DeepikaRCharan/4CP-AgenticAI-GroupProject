@@ -34,8 +34,9 @@ transmission charges. Full architecture: [docs/Blueprint.md](docs/Blueprint.md).
 - **Agent tools are read-only.** Agents reach data only through the MCP
   servers. Only step-7 code sends alerts. The sole write is the Reflector's
   `add_lesson`, and only after team approval.
-- **Data is hourly, 7 a.m.–7 p.m. US Central, June–Sept.** Nothing outside
-  that window is stored or scored.
+- **Scoring is hourly, 7 a.m.–7 p.m. US Central, June–Sept.** Raw and
+  processed files in `data/` keep full days for auditing; the 7 a.m.–7 p.m.
+  window applies to snapshots and decisions (risk scores, cases, alerts).
 - **Backtests must be honest:** in replay mode, serve only data stamped
   before the simulated "now."
 - **Never commit `.env` or data files** (`data/`, `*.db`, `*.sqlite`).

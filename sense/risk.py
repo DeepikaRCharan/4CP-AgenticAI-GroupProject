@@ -25,9 +25,8 @@ from datetime import date
 
 import pandas as pd
 
-from schemas import RiskRecord, TimeWindow
+from schemas import RiskRecord, RiskResult, Snapshot, TimeWindow
 from sense.config import CT, SenseConfig
-from sense.models import RiskResult, Snapshot
 from sense.store import SenseData
 from sense.timeutil import in_window
 
