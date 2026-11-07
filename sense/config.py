@@ -16,6 +16,8 @@ from dataclasses import dataclass, fields, replace
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
+from schemas.window import SCAN_WINDOW_END_HOUR, SCAN_WINDOW_START_HOUR
+
 CT = ZoneInfo("America/Chicago")  # Central Prevailing Time (CST/CDT)
 REPO_ROOT = Path(__file__).resolve().parent.parent
 
@@ -42,8 +44,12 @@ DEFAULT_LOAD_CENTERS: tuple[LoadCenter, ...] = (
 class SenseConfig:
     # --- Season and window (Blueprint: hourly, 7 a.m.-7 p.m. US Central, June-Sept)
     season_months: tuple[int, ...] = (6, 7, 8, 9)
-    window_start_hour: int = 7  # first local hour kept
-    window_end_hour: int = 19  # exclusive: 19 keeps the 18:00-19:00 hour
+    # The window defaults come from schemas.window, which also bounds TimeWindow.
+    # Overrides outside those bounds (e.g. 0-24 in the DST tests) are for data
+    # handling only: snapshots, scan times, coverage. They are not for producing
+    # windows, because score() would build a TimeWindow the schema rejects.
+    window_start_hour: int = SCAN_WINDOW_START_HOUR  # first local hour kept
+    window_end_hour: int = SCAN_WINDOW_END_HOUR  # exclusive
 
     # --- Schedule
     scan_every_minutes: int = 60  # Blueprint: hourly scans

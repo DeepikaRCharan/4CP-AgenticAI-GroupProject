@@ -48,7 +48,7 @@ The Analyst and Skeptic loop: the Skeptic can send the call back to the Analyst 
 
 ## Data and scan schedule
 
-Scans run hourly, 7 a.m.–7 p.m., June–September; only that window is stored. Hourly data is enough for the decision, because ERCOT publishes the official 15-minute 4CP intervals, which serve as ground truth.
+Scans run hourly, 7 a.m.–7 p.m., June–September. Raw and processed data keep full days for auditing; snapshots and decisions (risk scores, cases, alerts) use only the 7 a.m.–7 p.m. window. Hourly data is enough for the decision, because ERCOT publishes the official 15-minute 4CP intervals, which serve as ground truth.
 
 | Data | Source | Used in | Purpose |
 | --- | --- | --- | --- |
@@ -65,11 +65,15 @@ Scans run hourly, 7 a.m.–7 p.m., June–September; only that window is stored.
 
 ## Hand-off schemas
 
-Four Pydantic models in schemas/ fix the shape of the data passed between steps, so each person can build independently. They define fields and types only; no logic.
+Pydantic models in schemas/ fix the shape of the data passed between steps, so each person can build independently. They define fields and types only; no logic. RiskResult, which wraps RiskRecord, also lives in schemas/.
 
 | Model | Produced by | Read by | Fields |
 | --- | --- | --- | --- |
 | IntervalRow | Ingest (code) | Risk score | timestamp, actual\_load\_mw, forecast\_load\_mw, forecast\_issued\_at, wind\_mw, solar\_mw, net\_load\_mw, temp\_f, month\_to\_date\_peak\_mw |
+| Snapshot | Sense stage (code) | Risk score | as\_of, intervals (completed in-window hours this month), forecast\_today (in-window hours still ahead), load\_15min, month\_to\_date\_peak\_mw, month\_to\_date\_peak\_at, known\_through (newest publish time per dataset), flags |
+| ForecastRow | Sense stage, inside Snapshot | Risk score | timestamp, forecast\_load\_mw, load\_forecast\_issued\_at, wind\_forecast\_mw, wind\_forecast\_issued\_at, solar\_forecast\_mw, solar\_forecast\_issued\_at, net\_load\_forecast\_mw, temp\_forecast\_f (by load center), temp\_forecast\_issued\_at |
+| Load15Row | Sense stage, inside Snapshot (live mode only) | Risk score | interval\_start, actual\_load\_mw, published\_at |
+| DataFlag | Sense stage, inside Snapshot | Risk score, Skeptic | kind (missing, late, duplicate, invalid, stale, partial\_weather, no\_month\_peak, hourly\_only), dataset, interval\_start, detail |
 | RiskRecord | Risk score (code) | Trigger | timestamp, peak\_probability, likely\_window, top\_drivers (3), baseline\_alert |
 | Case | Trigger, then filled by the Analyst and Skeptic | Analyst, Skeptic, Delivery | case\_id, created\_at, risk\_record, call (optional), review (optional) |
 | TimeWindow | Shared | RiskRecord, Call | start\_hour, end\_hour |
@@ -77,7 +81,7 @@ Four Pydantic models in schemas/ fix the shape of the data passed between steps,
 - **Call** (inside Case): decision, window, confidence, dollars\_at\_stake, evidence (claim + source).
 - **Review** (inside Case): verdict (approve / revise / downgrade), objections, round (0–2).
 - **Validation:** timestamps carry a time zone and fall on the hour; load, wind and solar can't be negative; probabilities and confidence are 0–1.
-- **Time windows** use whole hours 7–19 with an exclusive end: {16, 18} means 4–6 p.m.
+- **Time windows** use whole hours with an exclusive end: {16, 18} means 4–6 p.m. The bounds (7–19) come from the scan-window constants in schemas/window.py, which the Sense config also uses.
 - **Case** becomes the LangGraph state, so the Analyst and Skeptic read and write one shared object.
 
 ## Analyst agent
@@ -122,10 +126,14 @@ The Analyst wakes only when the trigger flags a scan, reviews the case, and make
 
 The Skeptic checks every draft call before it reaches anyone, and can send it back up to two times; a call it still rejects is downgraded, never quashed.
 
-- **What it checks:** conflicting signals, stale data, overconfidence, evidence that doesn't support the call.
+- **What it checks:** whether the evidence supports the call, whether the data is fresh (using the Sense stage's data flags), whether the signals agree, whether the confidence is earned, whether the window fits the notice time and the flagged hours, and whether the cost reasoning holds.
 - **Tools:** the same read-only set as the Analyst, so it verifies evidence rather than trusting it.
-- **Verdicts:** approve (goes to delivery), revise (back to the Analyst with objections), downgrade.
+- **Verdicts:** approve (goes to delivery); revise (specific problems to fix); downgrade (the evidence supports a weaker call). The Skeptic never writes the call itself; the Analyst stays its only author.
 - **The Skeptic doesn't send alerts.** It approves; the delivery code sends.
+
+**Objections must be specific and fixable.** "Not convinced" is not an objection; "the window starts at 3 p.m. but the notice time requires 4 p.m." is.
+
+**The Analyst answers every objection explicitly.** For each one it either accepts it, saying why it holds, or rebuts it with evidence. Accepting without a reason is not allowed, which guards against the Analyst simply deferring to criticism and missing real peaks.
 
 **Still unconvinced after two pushbacks.** The call becomes "Not sure yet: waiting for more evidence at the next scan." The energy manager receives it with the Analyst's case and the Skeptic's main objection. The next hourly scan starts fresh.
 

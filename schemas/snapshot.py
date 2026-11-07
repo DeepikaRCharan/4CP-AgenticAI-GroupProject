@@ -1,21 +1,14 @@
-"""PROVISIONAL models owned by the Sense stage.
+"""What the Sense stage knew at one point in time (steps 1-2).
 
-These are NOT part of Deepika's hand-off contracts in ``schemas/``. They hold what
-the contracts have no field for yet: forecasts for the hours still ahead, data-
-quality flags, and the snapshot that wraps them. Listed in the PR so the team can
-fold them into ``schemas/`` or replace them.
-
-Sense output that downstream code reads directly (``IntervalRow``, ``RiskRecord``)
-uses the real schemas unchanged.
+A snapshot holds the completed in-window hours this month, forecasts for the hours
+still ahead today, data-quality flags, and the newest publish time used per dataset.
 """
-
-from __future__ import annotations
 
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
 
-from schemas import IntervalRow, RiskRecord
+from schemas.interval import IntervalRow
 
 FlagKind = Literal[
     "missing",  # expected data not published by as_of (or ever, in a pull report)
@@ -30,7 +23,7 @@ FlagKind = Literal[
 
 
 class DataFlag(BaseModel):
-    """PROVISIONAL. A data-quality problem. Sense flags gaps; it never fills them."""
+    """A data-quality problem. Sense flags gaps; it never fills them."""
 
     kind: FlagKind
     dataset: str
@@ -39,7 +32,7 @@ class DataFlag(BaseModel):
 
 
 class ForecastRow(BaseModel):
-    """PROVISIONAL. What was forecast, as of the snapshot time, for one hour ahead."""
+    """What was forecast, as of the snapshot time, for one hour ahead."""
 
     timestamp: AwareDatetime = Field(description="Hour start, US Central")
     forecast_load_mw: float = Field(ge=0)
@@ -54,7 +47,7 @@ class ForecastRow(BaseModel):
 
 
 class Load15Row(BaseModel):
-    """PROVISIONAL. One 15-minute ERCOT system load reading (live mode only)."""
+    """One 15-minute ERCOT system load reading (live mode only)."""
 
     interval_start: AwareDatetime
     actual_load_mw: float = Field(ge=0)
@@ -62,7 +55,7 @@ class Load15Row(BaseModel):
 
 
 class Snapshot(BaseModel):
-    """PROVISIONAL. Everything Sense knew at ``as_of``, and nothing published later."""
+    """Everything Sense knew at ``as_of``, and nothing published later."""
 
     as_of: AwareDatetime
     intervals: list[IntervalRow] = Field(description="Completed in-window hours this month")
@@ -74,12 +67,3 @@ class Snapshot(BaseModel):
         default_factory=dict, description="Newest publish time used, per dataset"
     )
     flags: list[DataFlag] = Field(default_factory=list)
-
-
-class RiskResult(BaseModel):
-    """PROVISIONAL. The RiskRecord plus the working behind it, for explanations."""
-
-    record: RiskRecord
-    method: str
-    features: dict[str, float | str | bool | None]
-    reasons: list[str]

@@ -14,9 +14,8 @@ from dataclasses import replace
 
 import pandas as pd
 
-from schemas import IntervalRow
+from schemas import DataFlag, ForecastRow, IntervalRow, Load15Row, Snapshot
 from sense.config import SenseConfig
-from sense.models import DataFlag, ForecastRow, Load15Row, Snapshot
 from sense.store import SenseData
 from sense.timeutil import as_ct, day_start, in_window, window_intervals
 

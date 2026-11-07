@@ -11,3 +11,12 @@ class RiskRecord(BaseModel):
     likely_window: TimeWindow
     top_drivers: list[str] = Field(min_length=3, max_length=3)
     baseline_alert: bool
+
+
+class RiskResult(BaseModel):
+    """The RiskRecord plus the working behind it, for explanations."""
+
+    record: RiskRecord
+    method: str
+    features: dict[str, float | str | bool | None]
+    reasons: list[str]
