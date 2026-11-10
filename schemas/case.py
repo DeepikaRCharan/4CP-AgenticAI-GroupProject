@@ -1,5 +1,6 @@
 """The case object the orchestrator opens and the agents fill in (steps 4-6)."""
 
+from datetime import date
 from typing import Literal
 
 from pydantic import AwareDatetime, BaseModel, Field
@@ -31,9 +32,20 @@ class Review(BaseModel):
     round: int = Field(ge=0, le=2)
 
 
+class EMResponse(BaseModel):
+    """What the energy manager did with the final call."""
+
+    action: Literal["followed", "overrode", "no_response"]
+    responded_at: AwareDatetime | None = None
+    note: str | None = None
+
+
 class Case(BaseModel):
     case_id: str
     created_at: AwareDatetime
+    operating_day: date = Field(description="The ERCOT day this case is about (Central Time)")
     risk_record: RiskRecord
-    call: Call | None = None
-    review: Review | None = None
+    call: Call | None = None              # Analyst's draft
+    review: Review | None = None          # Skeptic's verdict
+    final_call: Call | None = None        # What actually went to the energy manager
+    em_response: EMResponse | None = None # Stays empty in backtests

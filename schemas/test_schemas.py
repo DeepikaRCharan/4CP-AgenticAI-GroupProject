@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 import pytest
@@ -50,6 +50,7 @@ def test_case():
     case = Case(
         case_id="2025-08-20-14",
         created_at=datetime(2025, 8, 20, 14, 5, tzinfo=CT),
+        operating_day=date(2025, 8, 20),
         risk_record=make_risk_record(),
         call={
             "decision": "curtail",

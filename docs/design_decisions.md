@@ -185,6 +185,30 @@ Proposed: LangGraph for the Decide stage only (trigger through delivery); not ye
 - **Where it isn't used:** ingest, risk score and reconcile are scheduled Python jobs; the tool servers stay MCP (agents call them through an adapter); the monthly Reflector is a single agent call.
 - **Case against:** the graph is small, and a plain Python loop could do the same. LangGraph earns its place through loop control, saved state and traces.
 
+## Agent bench
+
+Component checks for the Analyst and Skeptic: each agent runs on hand-built days with fake tools, and its output is checked against its spec. The agent bench is not evaluation. Evaluation replays whole summers through the full system and scores the outcome; the agent bench checks that each agent behaves as designed before that.
+
+**How it works.** Each tool function the agents can call has a fake version that reads from a scenario file instead of a live server. Scenario files start from real days frozen with the fixture capture script, adjusted where a scenario needs it. Adding a scenario means adding a file, not code.
+
+**Scenarios**
+
+| Scenario | What the data shows | Expected call | Expected Skeptic behavior |
+| --- | --- | --- | --- |
+| Obvious peak | Hot, low wind, forecast above the month's peak so far, high risk score, similar past days were peaks | curtail, with a window that fits the notice time and the flagged hours | Approves, with at most one pushback |
+| False alarm | Risk score just over the threshold, but mild temperatures, strong wind, and similar past days that weren't peaks | no\_action | Approves |
+| Ambiguous day | High load forecast, but wind ramping up; similar past days split | stand\_by, or a downgraded call | Pushes back at least once; the final call names both signals |
+
+**Hard rules, checked by code on every run**
+
+- The output fits the Case schema, and the call is curtail, stand\_by or no\_action.
+- A curtail window doesn't start in the past and allows the facility's notice time.
+- Every claim cites a tool the agent actually called in that run.
+- No more than two pushback rounds.
+- Every Skeptic objection is specific, and the Analyst answers each one with a reason.
+
+**Call accuracy.** LLM output varies between runs, so each scenario runs several times and the bench records how often the expected call is made.
+
 ## Evaluation
 
 Past summers are replayed through the full pipeline in replay mode, and four setups are compared.
@@ -198,7 +222,7 @@ Past summers are replayed through the full pipeline in replay mode, and four set
 
 **Metrics for each:** peaks caught (out of four per summer), false-alarm days, hours curtailed, and net dollars (charges avoided minus the cost of curtailing).
 
-**First test cases:** three scenarios for the Analyst–Skeptic test bench: an obvious peak day, an obvious quiet day, and an ambiguous day (high forecast, rising wind).
+**First test cases:** the agent bench scenarios (see Agent bench) are checked before the first backtest; the bench's hard-rule checks can also run on every call in the backtest.
 
 ## Repo and team workflow
 
@@ -226,3 +250,4 @@ All work happens on branches and reaches main through pull requests; keys stay i
 - [ ] How revised calls are worded in alerts
 - [ ] Skeptic spec: detailed rules and output
 - [ ] Status of the PUCT review of the 4CP method
+- [ ] Agent bench: runs per scenario and the accuracy needed to pass
