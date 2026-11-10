@@ -75,7 +75,7 @@ Pydantic models in schemas/ fix the shape of the data passed between steps, so e
 | Load15Row | Sense stage, inside Snapshot (live mode only) | Risk score | interval\_start, actual\_load\_mw, published\_at |
 | DataFlag | Sense stage, inside Snapshot | Risk score, Skeptic | kind (missing, late, duplicate, invalid, stale, partial\_weather, no\_month\_peak, hourly\_only), dataset, interval\_start, detail |
 | RiskRecord | Risk score (code) | Trigger | timestamp, peak\_probability, likely\_window, top\_drivers (3), baseline\_alert |
-| Case | Trigger, then filled by the Analyst and Skeptic | Analyst, Skeptic, Delivery | case\_id, created\_at, risk\_record, call (optional), review (optional) |
+| Case | Trigger, then filled by the Analyst and Skeptic | Analyst, Skeptic, Delivery |case_id, created_at, operating_day, risk_record, call (optional), review (optional), final_call (optional), em_response (optional)|
 | TimeWindow | Shared | RiskRecord, Call | start\_hour, end\_hour |
 
 - **Call** (inside Case): decision, window, confidence, dollars\_at\_stake, evidence (claim + source).
@@ -246,7 +246,7 @@ All work happens on branches and reaches main through pull requests; keys stay i
 - [ ] Risk threshold that wakes the agents
 - [ ] Facility type to simulate, its notice time and curtailment cost
 - [ ] Confirm LangGraph for orchestration; choose the database
-- [ ] Python version for the team (the first venv used 3.12)
+- [x] Python version for the team : Python 3.12 or newer
 - [ ] How revised calls are worded in alerts
 - [ ] Skeptic spec: detailed rules and output
 - [ ] Status of the PUCT review of the 4CP method
