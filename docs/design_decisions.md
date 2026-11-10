@@ -246,7 +246,7 @@ All work happens on branches and reaches main through pull requests; keys stay i
 - [ ] Risk threshold that wakes the agents
 - [ ] Facility type to simulate, its notice time and curtailment cost
 - [ ] Confirm LangGraph for orchestration; choose the database
-- [ ] Python version for the team (the first venv used 3.14)
+- [ ] Python version for the team (the first venv used 3.12)
 - [ ] How revised calls are worded in alerts
 - [ ] Skeptic spec: detailed rules and output
 - [ ] Status of the PUCT review of the 4CP method
