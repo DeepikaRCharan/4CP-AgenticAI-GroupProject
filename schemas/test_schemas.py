@@ -62,4 +62,4 @@ def test_case():
         review={"verdict": "approve", "objections": [], "round": 1},
     )
     assert case.call.decision == "curtail"
-    assert Case(case_id="x", created_at=case.created_at, risk_record=case.risk_record).call is None
+    assert Case(case_id="x", created_at=case.created_at, operating_day=case.operating_day, risk_record=case.risk_record).call is None
