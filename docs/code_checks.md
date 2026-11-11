@@ -23,6 +23,7 @@ Reject the draft and send it back to the Analyst if any check fails.
 | Round is true | Code sets `round`; ignore the model's value |
 | Loop is capped | After round 2 with no approval, store `final_call.decision = "stand_by"` |
 | Objections match verdict | Empty for `approve`, not empty for `revise` or `downgrade` |
+| Downgrade only from curtail | `downgrade` is allowed only when the draft is `curtail`; store `final_call.decision = "stand_by"` |
 
 ## On every run
 
