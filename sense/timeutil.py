@@ -28,7 +28,9 @@ def series_to_ct(values: pd.Series) -> pd.Series:
         return values.dt.tz_convert(CT)
     if pd.api.types.is_datetime64_any_dtype(values.dtype):
         raise ValueError("naive timestamps: localize them before calling series_to_ct")
-    return pd.to_datetime(values, utc=True).dt.tz_convert(CT)
+    # ISO8601, not a format guessed from the first value: ERCOT publish times mix
+    # "07:30:01-05:00" and "05:50:00.724000-05:00" in one file (INC-011).
+    return pd.to_datetime(values, utc=True, format="ISO8601").dt.tz_convert(CT)
 
 
 def day_start(day: date) -> pd.Timestamp:
