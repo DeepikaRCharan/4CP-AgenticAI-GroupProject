@@ -200,6 +200,8 @@ Past summers are replayed through the full pipeline in replay mode, and four set
 
 **Metrics for each:** peaks caught (out of four per summer), false-alarm days, hours curtailed, and net dollars (charges avoided minus the cost of curtailing).
 
+**First test cases:** three scenarios for the Analyst–Skeptic test bench: an obvious peak day, an obvious quiet day, and an ambiguous day (high forecast, rising wind).
+
 ## Repo and team workflow
 
 All work happens on branches and reaches main through pull requests; keys stay in a local .env that is never committed.
