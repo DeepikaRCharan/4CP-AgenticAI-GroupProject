@@ -157,6 +157,50 @@ what we changed, how we know it worked.
 - **How we know:** Figures from `data/processed/actual_load` and
   `sense/reference/ercot_4cp_intervals.csv`.
 
+#### INC-010 · ERCOT renamed the wind report's columns mid-pull (2026-11-11)
+- **What we did:** Pulled June–September 2024 for the backtest.
+- **What we expected:** 18 weekly chunks.
+- **What happened:** Week 17 (2024-09-21 to 09-28) crashed with
+  `TypeError: arg must be a list, tuple, 1-d array, or Series`. On 2024-09-26
+  around 11:55 ERCOT renamed the wind report's actual columns
+  (`ACTUAL_SYSTEM_WIDE` to `SYSTEM_WIDE_GEN`, same for each zone). gridstatus maps
+  both names to `GEN SYSTEM WIDE`, so a week spanning the change has two columns
+  with that name: 1,776 values in one, 6,288 in the other, 0 rows with both.
+- **What the system showed:** The traceback, exit 1. Weeks 1–16 stayed saved.
+  The resumed pull then failed again while saving the raw file, which looked
+  columns up by name.
+- **What we changed:** `normalize_renewables` merges same-named columns and
+  raises if both copies hold different values for one row. `save_frame` writes
+  columns by position, so the raw file keeps both copies as ERCOT sent them.
+- **How we know it worked:** `test_renamed_columns_are_merged_inc010`,
+  `test_renamed_columns_that_disagree_are_refused`,
+  `test_raw_frames_with_repeated_column_names_can_be_saved`. The resumed pull
+  finished 2024 with no hours lacking a wind actual, and a 2024-09-27 07:00
+  snapshot has every completed hour.
+
+#### INC-011 · ERCOT publish times mix two timestamp formats (2026-11-11)
+- **What we did:** Read the 2023 processed files back to build `data/backtest/`.
+- **What we expected:** Every file to load.
+- **What happened:** `ValueError: time data "2023-07-07T07:30:01-05:00" doesn't
+  match format "%Y-%m-%dT%H:%M:%S.%f%z"`. Some ERCOT post times have fractional
+  seconds (`05:50:00.724000`) and some don't, within one file. pandas guessed the
+  format from the first value. The 2025 files happened to be consistent.
+- **What the system showed:** The error above, on the first 2023 file read back.
+- **What we changed:** `series_to_ct` parses with `format="ISO8601"`.
+- **How we know it worked:** `test_timestamps_with_and_without_fractional_seconds_both_parse`;
+  all 146 backtest files load, and snapshots build on all eight 2023–2024 4CP days.
+
+### Backtest data set, summers 2023 and 2024 (2026-11-11)
+
+`data/backtest/` (23.7 MB, 146 files). Every hour June 1 – September 30 has
+actual load, a load forecast, and wind and solar forecasts; no duplicates. ERCOT
+skipped three hourly postings (2023-07-14 07:00 all three reports, 2023-07-27
+16:00 load forecast, 2024-07-18 15:00 wind and solar); the hours they cover are
+filled by the postings around them. Snapshots at 07:00 on all eight official
+4CP days have every completed hour and no missing or stale flags. On
+2024-06-30 (June 2024 4CP) the morning forecast peak, 79,473 MW, was below the
+month-to-date peak, 80,069 MW, so the baseline rule would not have fired.
+
 ### Step 1 test pull, July 2025 (2026-11-03)
 
 All four datasets complete: actual load 744 hours with none missing, duplicated

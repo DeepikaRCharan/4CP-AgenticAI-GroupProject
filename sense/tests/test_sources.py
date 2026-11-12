@@ -269,3 +269,30 @@ def test_pull_runs_in_weekly_chunks_saves_each_and_resumes(tmp_path):
     frames2 = pull_ercot(date(2025, 7, 1), date(2025, 8, 1), cfg, api=again)
     assert again.calls == []  # everything reused from disk
     assert len(frames2["load_forecast"]) == len(frames["load_forecast"])
+
+
+def _renamed_mid_pull(second_gen):
+    """SYNTHETIC: gridstatus output for a pull spanning ERCOT's 2024-09-26 column
+    rename, with two columns both labelled 'GEN SYSTEM WIDE'."""
+    t = _gs_times(4)
+    df = pd.DataFrame({**t, "A": [6_000.0, 6_100.0, None, None], "B": second_gen, WIND_FORECAST_COLUMN: 6_500.0})
+    return df.rename(columns={"A": "GEN SYSTEM WIDE", "B": "GEN SYSTEM WIDE"})
+
+
+def test_renamed_columns_are_merged_inc010():
+    df = normalize_renewables(_renamed_mid_pull([None, None, 6_200.0, None]), WIND_FORECAST_COLUMN)
+    assert df["actual_mw"].tolist()[:3] == [6_000.0, 6_100.0, 6_200.0]
+    assert pd.isna(df["actual_mw"].iloc[3])  # still missing, not filled
+
+
+def test_renamed_columns_that_disagree_are_refused():
+    with pytest.raises(ValueError, match="conflicting"):
+        normalize_renewables(_renamed_mid_pull([5_000.0, None, 6_200.0, None]), WIND_FORECAST_COLUMN)
+
+
+def test_raw_frames_with_repeated_column_names_can_be_saved(tmp_path):
+    from sense.store import load_frame, save_frame
+
+    path = save_frame(_renamed_mid_pull([None, None, 6_200.0, None]), tmp_path / "raw.csv.gz")
+    back = load_frame(path)
+    assert len(back) == 4 and back["Interval Start"].dt.tz is not None

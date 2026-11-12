@@ -80,8 +80,8 @@ def normalize_renewables(raw: pd.DataFrame, forecast_column: str) -> pd.DataFram
             "interval_start": series_to_ct(raw["Interval Start"]),
             "interval_end": series_to_ct(raw["Interval End"]),
             "published_at": series_to_ct(raw["Publish Time"]),
-            "actual_mw": pd.to_numeric(raw[ACTUAL_COLUMN], errors="coerce"),
-            "forecast_mw": pd.to_numeric(raw[forecast_column], errors="coerce"),
+            "actual_mw": _one_column(raw, ACTUAL_COLUMN),
+            "forecast_mw": _one_column(raw, forecast_column),
         }
     )
     return _tidy(out)
@@ -113,6 +113,25 @@ def normalize_load_15min(raw: pd.DataFrame, fetched_at: pd.Timestamp) -> pd.Data
         }
     )
     return _tidy(out)
+
+
+def _one_column(raw: pd.DataFrame, name: str) -> pd.Series:
+    """A numeric column that may appear twice under one name.
+
+    ERCOT renamed the wind report's columns on 2024-09-26 (INC-010) and gridstatus
+    maps old and new names to the same label, so a pull spanning the change has
+    two same-named columns, each filled only on its side of the change. Merge them;
+    refuse if both hold different values for the same row instead of picking one.
+    """
+    col = raw[name]
+    if isinstance(col, pd.Series):
+        return pd.to_numeric(col, errors="coerce")
+    copies = col.apply(pd.to_numeric, errors="coerce")
+    filled = copies.notna().sum(axis=1)
+    clash = (filled > 1) & (copies.max(axis=1) != copies.min(axis=1))
+    if clash.any():
+        raise ValueError(f"{int(clash.sum())} rows have conflicting values in duplicate column {name!r}")
+    return copies.bfill(axis=1).iloc[:, 0]
 
 
 def _tidy(df: pd.DataFrame) -> pd.DataFrame:
