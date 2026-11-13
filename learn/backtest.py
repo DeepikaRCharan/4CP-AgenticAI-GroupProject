@@ -1,8 +1,10 @@
 """Step 8 backtest: replay summer days and score the baseline rule's calls.
 
 This module grows in small steps. Step 1 is ``baseline_policy``: it turns one
-scan's RiskResult into the day's call. Later steps add the replay loop, scoring
-with ``learn.reconcile.classify`` and the monthly and summer totals.
+scan's RiskResult into the day's call. Step 2 is ``replay_day``: it runs one
+day's decision scan on data loaded once and returns the call plus the day's
+details. Later steps add the loop over days, scoring with
+``learn.reconcile.classify`` and the monthly and summer totals.
 
 Unscorable days: if the scan produced no RiskResult (missing data, or the risk
 model is not calibrated), the day gets ``scored=False`` and a reason. It has no
@@ -19,11 +21,19 @@ every run's output):
 
 from __future__ import annotations
 
+from datetime import date, datetime
+
+import pandas as pd
 from pydantic import BaseModel, model_validator
 
 from learn.outcome import Decision
 from schemas import RiskResult
 from schemas.window import TimeWindow
+from sense.config import SenseConfig
+from sense.risk import NotCalibratedError, NotScorableError, score
+from sense.schedule import scan_times
+from sense.snapshot import build_snapshot
+from sense.store import SenseData
 
 LIMITATIONS: tuple[str, ...] = (
     "Facility notice (assumed 2 hours) is not enforced: a curtail window starting "
@@ -82,3 +92,76 @@ def baseline_policy(result: RiskResult | None, unscored_reason: str | None = Non
     if record.baseline_alert:
         return DayCall(scored=True, decision="curtail", window=record.likely_window)
     return DayCall(scored=True, decision="no_action")
+
+
+class DayReplay(BaseModel):
+    """One replayed day: the call, plus the numbers behind it for the output table.
+
+    ``peak_probability`` and ``baseline_alert`` come from the risk score and are
+    None on an unscored day. The forecast peak and the month-to-date peak come
+    from the snapshot, so they are filled in whenever the snapshot has them, even
+    on an unscored day (for example, a NotCalibratedError day still has a forecast).
+    """
+
+    day: date
+    as_of: datetime
+    call: DayCall
+    peak_probability: float | None = None
+    baseline_alert: bool | None = None
+    forecast_peak_mw: float | None = None
+    forecast_peak_hour: int | None = None
+    month_to_date_peak_mw: float | None = None
+
+
+def decision_time(day: date, cfg: SenseConfig, decision_hour: int | None = None) -> pd.Timestamp:
+    """The scan the day's call is made at: the first scan (7 a.m.) by default,
+    or the on-the-hour scan at ``decision_hour``."""
+    times = scan_times(day, cfg)
+    if not times:
+        raise ValueError(f"{day} is outside the season; it has no scans")
+    if decision_hour is None:
+        return times[0]
+    for ts in times:
+        if ts.hour == decision_hour and ts.minute == 0:
+            return ts
+    raise ValueError(f"no scan at {decision_hour:02d}:00 on {day}")
+
+
+def replay_day(
+    day: date,
+    data: SenseData,
+    cfg: SenseConfig,
+    decision_hour: int | None = None,
+) -> DayReplay:
+    """Replay one day's decision scan on ``data`` (loaded once by the caller) and
+    turn it into the baseline call.
+
+    Same steps as ``sense.schedule.run_scan`` in replay mode, without reloading
+    files each day: ``build_snapshot`` cuts ``data`` to what was public at
+    ``as_of``, so nothing after the simulated "now" is used. If ``score`` raises
+    NotScorableError or NotCalibratedError, the day is unscored and the error is
+    the reason.
+    """
+    as_of = decision_time(day, cfg, decision_hour)
+    snap = build_snapshot(as_of, data, cfg)
+
+    forecast_peak = max(snap.forecast_today, key=lambda r: r.forecast_load_mw, default=None)
+    details = {
+        "day": day,
+        "as_of": as_of,
+        "forecast_peak_mw": None if forecast_peak is None else forecast_peak.forecast_load_mw,
+        "forecast_peak_hour": None if forecast_peak is None else pd.Timestamp(forecast_peak.timestamp).hour,
+        "month_to_date_peak_mw": snap.month_to_date_peak_mw,
+    }
+
+    try:
+        result = score(snap, cfg)
+    except (NotScorableError, NotCalibratedError) as exc:
+        return DayReplay(call=baseline_policy(None, f"{type(exc).__name__}: {exc}"), **details)
+
+    return DayReplay(
+        call=baseline_policy(result),
+        peak_probability=result.record.peak_probability,
+        baseline_alert=result.record.baseline_alert,
+        **details,
+    )
