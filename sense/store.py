@@ -34,9 +34,11 @@ DATASETS = ("actual_load", "load_forecast", "wind", "solar", "weather", "load_15
 def save_frame(df: pd.DataFrame, path: Path) -> Path:
     path.parent.mkdir(parents=True, exist_ok=True)
     out = df.copy()
-    for col in out.columns:
-        if isinstance(out[col].dtype, pd.DatetimeTZDtype):
-            out[col] = out[col].map(lambda t: t.isoformat() if pd.notna(t) else "")
+    # By position, not name: raw ERCOT frames can repeat a column name (INC-010).
+    for i in range(out.shape[1]):
+        col = out.iloc[:, i]
+        if isinstance(col.dtype, pd.DatetimeTZDtype):
+            out.isetitem(i, col.map(lambda t: t.isoformat() if pd.notna(t) else ""))
     out.to_csv(path, index=False, compression="gzip")
     return path
 
