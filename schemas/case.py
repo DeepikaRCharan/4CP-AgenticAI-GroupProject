@@ -47,5 +47,19 @@ class Case(BaseModel):
     risk_record: RiskRecord
     call: Call | None = None              # Analyst's draft
     review: Review | None = None          # Skeptic's verdict
-    final_call: Call | None = None        # What actually went to the energy manager
+    final_call: Call | None = Field(
+        default=None,
+        description=(
+            "What actually went to the energy manager. "
+            'A Skeptic downgrade is stored as final_call.decision = "stand_by".'
+        ),
+    )
+    delivered_at: AwareDatetime | None = Field(
+        default=None,
+        description=(
+            "When delivery sent final_call to the energy manager; empty if it was never sent. "
+            "With several cases a day, the day's final call is the one with the latest "
+            "delivered_at before the peak."
+        ),
+    )
     em_response: EMResponse | None = None # Stays empty in backtests
