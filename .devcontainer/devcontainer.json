@@ -1,0 +1,28 @@
+{
+  "name": "4CP Peak Alert Agent",
+  "image": "mcr.microsoft.com/devcontainers/python:3.12",
+  "postCreateCommand": "pip install --upgrade pip && pip install -r requirements.txt",
+  "customizations": {
+    "vscode": {
+      "extensions": ["ms-python.python"],
+      "settings": {
+        "python.testing.pytestEnabled": true,
+        "python.testing.pytestArgs": ["."]
+      }
+    }
+  },
+  "secrets": {
+    "ANTHROPIC_API_KEY": {
+      "description": "Claude API key used by the Analyst, Skeptic and Reflector agents"
+    },
+    "ERCOT_API_USERNAME": {
+      "description": "ERCOT Public API username (name read by gridstatus)"
+    },
+    "ERCOT_API_PASSWORD": {
+      "description": "ERCOT Public API password (name read by gridstatus)"
+    },
+    "ERCOT_PUBLIC_API_SUBSCRIPTION_KEY": {
+      "description": "ERCOT Public API subscription key (name read by gridstatus)"
+    }
+  }
+}
