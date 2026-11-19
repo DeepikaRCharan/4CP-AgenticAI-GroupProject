@@ -107,3 +107,13 @@ def test_scan_times_follow_the_wall_clock_on_dst_days():
     cfg = SenseConfig(season_months=(11,), window_start_hour=7, window_end_hour=19)
     scans = scan_times(date(2025, 11, 2), cfg)
     assert [s.hour for s in scans] == list(range(7, 19))
+
+
+def test_timestamps_with_and_without_fractional_seconds_both_parse():
+    """INC-011: ERCOT publish times mix whole and fractional seconds in one file."""
+    from sense.timeutil import series_to_ct
+
+    out = series_to_ct(pd.Series(["2023-06-16T05:50:00.724000-05:00", "2023-07-07T07:30:01-05:00", None]))
+    assert out.iloc[0] == pd.Timestamp("2023-06-16 05:50:00.724", tz=CT)
+    assert out.iloc[1] == pd.Timestamp("2023-07-07 07:30:01", tz=CT)
+    assert pd.isna(out.iloc[2])
