@@ -3,8 +3,10 @@
 This module grows in small steps. Step 1 is ``baseline_policy``: it turns one
 scan's RiskResult into the day's call. Step 2 is ``replay_day``: it runs one
 day's decision scan on data loaded once and returns the call plus the day's
-details. Later steps add the loop over days, scoring with
-``learn.reconcile.classify`` and the monthly and summer totals.
+details. Step 3 is ``run_backtest``: it replays a list of days, gets each day's
+call from a policy (``baseline_policy`` by default), and scores scored days
+with ``learn.reconcile.classify`` against the month's official 4CP interval.
+Later steps add the monthly and summer totals.
 
 Unscorable days: if the scan produced no RiskResult (missing data, or the risk
 model is not calibrated), the day gets ``scored=False`` and a reason. It has no
@@ -21,12 +23,14 @@ every run's output):
 
 from __future__ import annotations
 
+from collections.abc import Callable, Iterable
 from datetime import date, datetime
 
 import pandas as pd
 from pydantic import BaseModel, model_validator
 
-from learn.outcome import Decision
+from learn.outcome import Convention, Decision
+from learn.reconcile import classify
 from schemas import RiskResult
 from schemas.window import TimeWindow
 from sense.config import SenseConfig
@@ -101,6 +105,9 @@ class DayReplay(BaseModel):
     None on an unscored day. The forecast peak and the month-to-date peak come
     from the snapshot, so they are filled in whenever the snapshot has them, even
     on an unscored day (for example, a NotCalibratedError day still has a forecast).
+
+    ``result`` is the risk score itself (None on an unscored day), so a policy
+    other than the baseline can be given the same input in ``run_backtest``.
     """
 
     day: date
@@ -111,6 +118,7 @@ class DayReplay(BaseModel):
     forecast_peak_mw: float | None = None
     forecast_peak_hour: int | None = None
     month_to_date_peak_mw: float | None = None
+    result: RiskResult | None = None
 
 
 def decision_time(day: date, cfg: SenseConfig, decision_hour: int | None = None) -> pd.Timestamp:
@@ -163,5 +171,130 @@ def replay_day(
         call=baseline_policy(result),
         peak_probability=result.record.peak_probability,
         baseline_alert=result.record.baseline_alert,
+        result=result,
         **details,
     )
+
+
+# ---------------------------------------------------------------- step 3: run_backtest
+
+Policy = Callable[[RiskResult | None, str | None], DayCall]
+"""Turns one decision scan's RiskResult (None if the scan could not score the
+day) and the reason it could not into the day's call. ``baseline_policy`` is
+one; an agent policy can be swapped in with the same signature."""
+
+BACKTEST_COLUMNS: list[str] = [
+    "day",
+    "as_of",
+    "scored",
+    "reason",
+    "decision",
+    "window_start",
+    "window_end",
+    "label",
+    "convention_sensitive",
+    "peak_probability",
+    "baseline_alert",
+    "forecast_peak_mw",
+    "forecast_peak_hour",
+    "month_to_date_peak_mw",
+]
+
+
+def run_backtest(
+    data: SenseData,
+    fourcp: pd.DataFrame,
+    days: Iterable[date],
+    cfg: SenseConfig,
+    decision_hour: int | None = None,
+    convention: Convention = "end",
+    policy: Policy = baseline_policy,
+) -> pd.DataFrame:
+    """Replay ``days`` and score each day's call. One row per day, in the order given.
+
+    ``fourcp`` is the official 4CP table in the shape ``sense.fourcp.load_4cp``
+    returns: one row per month, ``interval_time_published`` time-zone aware.
+    Every day is checked before any replay: it must be in season, appear once,
+    and its month must have exactly one official row.
+
+    Each day: ``replay_day`` runs the decision scan, ``policy`` turns the scan's
+    RiskResult into the call, and a scored call is labelled by ``classify`` under
+    ``convention``. An unscored day is never passed to ``classify``: its label and
+    convention_sensitive are None and its reason is kept.
+
+    ``peak_probability`` and ``baseline_alert`` are the risk score's, whatever the
+    policy decided.
+    """
+    days = list(days)
+    peaks = _peaks_by_month(fourcp)
+    _check_days(days, peaks, cfg)
+
+    rows = []
+    for day in days:
+        replay = replay_day(day, data, cfg, decision_hour)
+        call = _call_for(replay, policy)
+        outcome = None
+        if call.scored:
+            outcome = classify(
+                call.decision,
+                call.window,
+                day,
+                peak_interval_published=peaks[(day.year, day.month)],
+                convention=convention,
+            )
+        rows.append(
+            {
+                "day": day,
+                "as_of": replay.as_of,
+                "scored": call.scored,
+                "reason": call.reason,
+                "decision": call.decision,
+                "window_start": None if call.window is None else call.window.start_hour,
+                "window_end": None if call.window is None else call.window.end_hour,
+                "label": None if outcome is None else outcome.label,
+                "convention_sensitive": None if outcome is None else outcome.convention_sensitive,
+                "peak_probability": replay.peak_probability,
+                "baseline_alert": replay.baseline_alert,
+                "forecast_peak_mw": replay.forecast_peak_mw,
+                "forecast_peak_hour": replay.forecast_peak_hour,
+                "month_to_date_peak_mw": replay.month_to_date_peak_mw,
+            }
+        )
+    return pd.DataFrame(rows, columns=BACKTEST_COLUMNS)
+
+
+def _peaks_by_month(fourcp: pd.DataFrame) -> dict[tuple[int, int], datetime]:
+    """Official 4CP published time keyed by (year, month); refuses a month listed twice."""
+    peaks: dict[tuple[int, int], datetime] = {}
+    for year, month, published in zip(
+        fourcp["year"], fourcp["month"], fourcp["interval_time_published"]
+    ):
+        key = (int(year), int(month))
+        if key in peaks:
+            raise ValueError(f"the 4CP table has more than one row for {key[0]}-{key[1]:02d}")
+        peaks[key] = pd.Timestamp(published).to_pydatetime()
+    return peaks
+
+
+def _check_days(days: list[date], peaks: dict[tuple[int, int], datetime], cfg: SenseConfig) -> None:
+    seen: set[date] = set()
+    for day in days:
+        if day in seen:
+            raise ValueError(f"{day} appears more than once")
+        seen.add(day)
+        if not scan_times(day, cfg):
+            raise ValueError(f"{day} is outside the season; it has no scans")
+        if (day.year, day.month) not in peaks:
+            raise ValueError(f"no official 4CP row for {day:%Y-%m}")
+
+
+def _call_for(replay: DayReplay, policy: Policy) -> DayCall:
+    """The policy's call for one replayed day. A policy cannot score a day the
+    scan could not score."""
+    reason = None if replay.result is not None else replay.call.reason
+    call = policy(replay.result, reason)
+    if replay.result is None and call.scored:
+        raise ValueError(
+            f"policy returned a scored call for {replay.day}, which the scan could not score ({reason})"
+        )
+    return call

@@ -1,6 +1,7 @@
 """baseline_policy(): alert to curtail, no alert to no_action, and unscorable
 days kept apart from the outcome labels. replay_day(): one day's decision scan
-on data loaded once. All inputs are SYNTHETIC."""
+on data loaded once. run_backtest(): replays a list of days and labels each
+scored call. All inputs are SYNTHETIC."""
 
 from dataclasses import fields, replace
 from datetime import date, datetime
@@ -9,10 +10,11 @@ import pandas as pd
 import pytest
 
 import learn.backtest
-from learn.backtest import LIMITATIONS, DayCall, baseline_policy, replay_day
+from learn.backtest import LIMITATIONS, DayCall, baseline_policy, replay_day, run_backtest
 from schemas import RiskRecord, RiskResult
 from schemas.window import TimeWindow
 from sense.config import CT, SenseConfig
+from sense.fourcp import load_4cp
 from sense.schedule import run_scan, scan_times
 from sense.store import SenseData, dataset_path, save_frame
 from sense.tests.synthetic import make_data
@@ -196,3 +198,173 @@ def test_day_outside_the_season_is_refused(tmp_path, july):
     assert scan_times(day, cfg) == []
     with pytest.raises(ValueError, match="outside the season"):
         replay_day(day, july, cfg)
+
+
+# ---------------------------------------------------------------- run_backtest
+
+PEAK_DAY = date(2025, 7, 15)  # July's SYNTHETIC 4CP day
+OFF_PEAK_DAY = date(2025, 7, 10)
+
+
+def _fourcp(drop_month: int | None = None, extra_july: bool = False) -> pd.DataFrame:
+    """SYNTHETIC official 4CP table with load_4cp()'s columns: one peak per
+    month of the 2025 season. July's is PEAK_DAY, published at 17:00 (interval
+    start 16:45 if read as the end, 17:00 if read as the start)."""
+    published = {6: "2025-06-20 17:00", 7: "2025-07-15 17:00", 8: "2025-08-18 17:00", 9: "2025-09-04 17:30"}
+    rows = [(m, t) for m, t in published.items() if m != drop_month]
+    if extra_july:
+        rows.append((7, "2025-07-16 17:00"))
+    return pd.DataFrame(
+        {
+            "year": [2025] * len(rows),
+            "month": [m for m, _ in rows],
+            "interval_time_published": [pd.Timestamp(t, tz=CT) for _, t in rows],
+            "interval_convention": ["unconfirmed (start or end of interval)"] * len(rows),
+            "demand_mw": [80_000.0] * len(rows),
+            "source_doc_id": ["synthetic"] * len(rows),
+            "source_published_at": ["2025-11-24T08:38:19-06:00"] * len(rows),
+        }
+    )
+
+
+def _force(decision: str, window: tuple[int, int] | None = None):
+    """Stub policy: the same scored call on every day the scan could score;
+    a day it could not score stays unscored."""
+
+    def policy(result, unscored_reason):
+        if result is None:
+            return baseline_policy(None, unscored_reason)
+        w = None if window is None else TimeWindow(start_hour=window[0], end_hour=window[1])
+        return DayCall(scored=True, decision=decision, window=w)
+
+    return policy
+
+
+def test_synthetic_4cp_table_has_the_load_4cp_shape():
+    real, fake = load_4cp(), _fourcp()
+    assert list(fake.columns) == list(real.columns)
+    assert str(fake["interval_time_published"].dt.tz) == str(real["interval_time_published"].dt.tz)
+
+
+@pytest.mark.parametrize(
+    "decision, window, day, label",
+    [
+        ("curtail", (16, 18), PEAK_DAY, "hit"),
+        ("curtail", (12, 14), PEAK_DAY, "miss"),
+        ("curtail", (16, 18), OFF_PEAK_DAY, "false_alarm"),
+        ("no_action", None, OFF_PEAK_DAY, "correct_pass"),
+        ("no_action", None, PEAK_DAY, "miss"),
+    ],
+    ids=["hit", "curtail_wrong_window_miss", "false_alarm", "correct_pass", "no_action_on_peak_miss"],
+)
+def test_forced_call_gets_its_label(tmp_path, july, decision, window, day, label):
+    df = run_backtest(july, _fourcp(), [day], _cfg(tmp_path), policy=_force(decision, window))
+    row = df.iloc[0]
+    assert row["scored"]
+    assert row["decision"] == decision
+    assert row["label"] == label
+    if window is None:
+        assert pd.isna(row["window_start"]) and pd.isna(row["window_end"])
+    else:
+        assert (row["window_start"], row["window_end"]) == window
+
+
+def test_unscored_day_has_no_label_and_keeps_its_reason(tmp_path, july):
+    """sd=None: 10 July has a month-to-date peak, so score() raises NotCalibratedError."""
+    df = run_backtest(july, _fourcp(), [OFF_PEAK_DAY], _cfg(tmp_path, sd=None))
+    row = df.iloc[0]
+    assert not row["scored"]
+    assert row["label"] is None
+    assert row["decision"] is None
+    assert row["convention_sensitive"] is None
+    assert row["reason"].startswith("NotCalibratedError")
+
+
+def test_classify_is_never_called_for_an_unscored_day(tmp_path, july, monkeypatch):
+    """sd=None: 1 July has no month peak yet, so it is scored; 10 July is not."""
+    seen = []
+    real_classify = learn.backtest.classify
+
+    def spy(decision, window, day, *args, **kwargs):
+        seen.append(day)
+        return real_classify(decision, window, day, *args, **kwargs)
+
+    monkeypatch.setattr(learn.backtest, "classify", spy)
+    df = run_backtest(july, _fourcp(), [date(2025, 7, 1), OFF_PEAK_DAY], _cfg(tmp_path, sd=None))
+    assert list(df["scored"]) == [True, False]
+    assert seen == [date(2025, 7, 1)]
+
+
+def test_default_policy_is_the_baseline_rule_given_the_scans_risk_result(tmp_path, july):
+    cfg = _cfg(tmp_path)
+    received = []
+
+    def recording_baseline(result, unscored_reason):
+        received.append(result)
+        return baseline_policy(result, unscored_reason)
+
+    days = [OFF_PEAK_DAY, PEAK_DAY]
+    default = run_backtest(july, _fourcp(), days, cfg)
+    recorded = run_backtest(july, _fourcp(), days, cfg, policy=recording_baseline)
+    pd.testing.assert_frame_equal(default, recorded)
+    for day, result, (_, row) in zip(days, received, default.iterrows()):
+        replay = replay_day(day, july, cfg)
+        assert result == replay.result
+        assert row["decision"] == replay.call.decision
+
+
+def test_policy_cannot_score_a_day_the_scan_could_not(tmp_path, july):
+    def always_no_action(result, unscored_reason):
+        return DayCall(scored=True, decision="no_action")
+
+    with pytest.raises(ValueError, match="could not score"):
+        run_backtest(july, _fourcp(), [OFF_PEAK_DAY], _cfg(tmp_path, sd=None), policy=always_no_action)
+
+
+def test_missing_4cp_month_is_refused(tmp_path, july):
+    with pytest.raises(ValueError, match="no official 4CP row for 2025-07"):
+        run_backtest(july, _fourcp(drop_month=7), [OFF_PEAK_DAY], _cfg(tmp_path))
+
+
+def test_4cp_month_listed_twice_is_refused(tmp_path, july):
+    with pytest.raises(ValueError, match="more than one row for 2025-07"):
+        run_backtest(july, _fourcp(extra_july=True), [OFF_PEAK_DAY], _cfg(tmp_path))
+
+
+def test_duplicate_day_is_refused(tmp_path, july):
+    with pytest.raises(ValueError, match="appears more than once"):
+        run_backtest(july, _fourcp(), [OFF_PEAK_DAY, PEAK_DAY, OFF_PEAK_DAY], _cfg(tmp_path))
+
+
+def test_day_outside_the_season_is_refused_before_any_replay(tmp_path, july, monkeypatch):
+    def no_replay(*args, **kwargs):
+        raise AssertionError("replay_day must not run before the days are checked")
+
+    monkeypatch.setattr(learn.backtest, "replay_day", no_replay)
+    with pytest.raises(ValueError, match="outside the season"):
+        run_backtest(july, _fourcp(), [OFF_PEAK_DAY, date(2025, 5, 15)], _cfg(tmp_path))
+
+
+def test_convention_is_passed_to_classify(tmp_path, july):
+    """July's peak is published at 17:00. Read as the end, the interval starts at
+    16:45 (hour 16); read as the start, at 17:00. A 17-19 window hits only under
+    "start". The default is "end"."""
+    cfg, policy = _cfg(tmp_path), _force("curtail", (17, 19))
+    end = run_backtest(july, _fourcp(), [PEAK_DAY], cfg, policy=policy).iloc[0]
+    start = run_backtest(july, _fourcp(), [PEAK_DAY], cfg, convention="start", policy=policy).iloc[0]
+    assert end["label"] == "miss"
+    assert start["label"] == "hit"
+    assert end["convention_sensitive"] and start["convention_sensitive"]
+
+
+def test_one_row_per_day_in_order_with_the_agreed_columns(tmp_path, july):
+    days = [date(2025, 7, d) for d in (3, 10, 15, 18)]
+    df = run_backtest(july, _fourcp(), days, _cfg(tmp_path))
+    assert list(df.columns) == [
+        "day", "as_of", "scored", "reason", "decision", "window_start", "window_end",
+        "label", "convention_sensitive", "peak_probability", "baseline_alert",
+        "forecast_peak_mw", "forecast_peak_hour", "month_to_date_peak_mw",
+    ]
+    assert len(df) == len(days)
+    assert list(df["day"]) == days
+    assert df["scored"].all()
