@@ -1,8 +1,10 @@
 """Fake versions of the 11 read-only tools the Analyst and Skeptic prompts name.
 
-Each answers from one scenario file instead of a live MCP server, and every call
-is recorded in ``FakeTools.log`` so the code checks in docs/code_checks.md can
-verify that cited tools were really called.
+``FakeTools`` answers from one scenario file instead of a live MCP server. It
+implements the orchestrator's ``Toolbox`` interface (``tool_specs()`` and
+``call(name, arguments) -> str``), so the agents run on it unchanged, and it
+records every call as ``{name, input, ok}``, the shape of the orchestrator's
+``ToolCall``, for the code checks in docs/code_checks.md.
 
 What the fakes return:
 - Grid data and weather (get_intervals, get_forecast, get_month_peak,
@@ -12,10 +14,11 @@ What the fakes return:
   ranked by how close their forecast margin over the month's peak was to today's.
 - get_past_calls, search_docs, search_lessons: empty, with a note. No calls are
   logged yet, and the knowledge base and lessons store are not built.
-- get_profile, get_curtail_cost: the PLACEHOLDER facility in facility.json.
+- get_profile, get_curtail_cost: the facility in facility.json. Notice time and
+  charges at stake follow the team's agreed profile; the rest are placeholders.
 
-``TOOL_SPECS`` gives each tool's name, description and JSON input schema, in the
-shape model APIs take for tool use.
+``TOOL_SPECS`` gives each tool's name, description and JSON input schema
+(Anthropic tool definitions).
 """
 
 from __future__ import annotations
@@ -28,7 +31,6 @@ from typing import Any
 from schemas.window import SCAN_WINDOW_END_HOUR, SCAN_WINDOW_START_HOUR
 
 FACILITY_PATH = Path(__file__).resolve().parent / "facility.json"
-GRID_DATA_TOOLS = frozenset({"get_intervals", "get_forecast", "get_month_peak", "get_risk_score"})
 
 
 def _schema(props: dict | None = None, required: list[str] | None = None) -> dict:
@@ -58,7 +60,7 @@ TOOL_SPECS: list[dict] = [
      "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
     {"name": "get_profile", "description": "The facility's curtailable load, notice time, daily limit and cost settings.",
      "input_schema": _schema()},
-    {"name": "get_curtail_cost", "description": "Cost of curtailing for a window today, and the transmission charges at stake if today sets the month's 4CP.",
+    {"name": "get_curtail_cost", "description": "Cost of curtailing for a window today, and the transmission charges at stake if the window covers the month's 4CP.",
      "input_schema": _schema({"start_hour": _HOUR, "end_hour": _HOUR}, ["start_hour", "end_hour"])},
 ]
 TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
@@ -67,26 +69,36 @@ TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
 @dataclass
 class LogEntry:
     seq: int
-    tool: str
-    args: dict
+    name: str
+    input: dict
     ok: bool
     error: str | None = None
 
 
 @dataclass
 class FakeTools:
-    """The bench's toolbox for one scenario. Call tools with ``call(name, args)``."""
+    """The bench's ``Toolbox`` for one scenario. Make a new one for each run."""
 
     scenario: dict
     facility: dict = field(default_factory=lambda: json.loads(FACILITY_PATH.read_text()))
     log: list[LogEntry] = field(default_factory=list)
 
-    # ------------------------------------------------------------ dispatch
+    # ------------------------------------------------------------ Toolbox interface
 
-    def call(self, name: str, args: dict | None = None) -> dict:
-        """Run one tool and log it. Bad calls are logged and returned as errors,
-        so an agent sees what went wrong instead of the run crashing."""
-        args = dict(args or {})
+    def tool_specs(self) -> list[dict[str, Any]]:
+        """Tool definitions: name, description, input_schema."""
+        return [dict(t) for t in TOOL_SPECS]
+
+    def call(self, name: str, arguments: dict[str, Any] | None = None) -> str:
+        """Run one tool and return its result as JSON text."""
+        return tool_result_text(self.call_data(name, arguments))
+
+    # ------------------------------------------------------------ bench helpers
+
+    def call_data(self, name: str, arguments: dict[str, Any] | None = None) -> dict:
+        """Run one tool and log it; the result as a dict. Bad calls are logged and
+        returned as {"error": ...}, so an agent sees what went wrong."""
+        args = dict(arguments or {})
         seq = len(self.log) + 1
         try:
             if name not in TOOL_NAMES:
@@ -99,9 +111,25 @@ class FakeTools:
         self.log.append(LogEntry(seq, name, args, True))
         return out
 
+    def tool_calls(self) -> list[dict[str, Any]]:
+        """The call log as ``{name, input, ok}`` dicts (the orchestrator's ToolCall)."""
+        return [{"name": e.name, "input": dict(e.input), "ok": e.ok} for e in self.log]
+
     def called(self) -> set[str]:
         """Names of tools that ran successfully in this run."""
-        return {e.tool for e in self.log if e.ok}
+        return {e.name for e in self.log if e.ok}
+
+    def scan_context(self) -> dict[str, Any]:
+        """The scan context, with the orchestrator's ScanContext fields:
+        notice_hours (from facility.json), curtailment_used, earlier_calls_today,
+        data_flags."""
+        ctx = self.scenario["context"]
+        return {
+            "notice_hours": int(self.facility["notice_hours"]),
+            "curtailment_used": dict(ctx["curtailment_used"]),
+            "earlier_calls_today": list(ctx["earlier_calls_today"]),
+            "data_flags": [dict(f) for f in ctx["data_flags"]],
+        }
 
     @staticmethod
     def _check_args(name: str, args: dict) -> None:
@@ -188,7 +216,7 @@ class FakeTools:
             "hours": hours,
             "curtailed_mwh": f["curtailable_mw"] * hours,
             "curtail_cost_usd": round(f["curtailable_mw"] * hours * f["curtail_cost_per_mwh"], 2),
-            "charges_at_stake_usd": round(f["curtailable_mw"] * 1000 * f["transmission_cost_per_kw_year"] / 4, 2),
+            "charges_at_stake_usd": f["charges_at_stake_per_peak_usd"],
             "over_daily_limit": hours > f["max_curtail_hours_per_day"],
         }
 
