@@ -9,6 +9,9 @@ A scenario is everything the fake tools may answer for one evaluation case
   whether today is a weekday, never the date or year, so a model cannot look the
   day up in what it remembers about ERCOT.
 - No answers. The expected decision stays in learn/eval_cases.csv.
+- ``context`` has the orchestrator's ScanContext fields (FakeTools.scan_context()
+  adds notice_hours from facility.json); ``risk_record`` is the scan's record
+  without its timestamp.
 
 ``meta`` holds the real date and the calibration used. Tools never return it;
 it is there for grading and for rebuilding the file.
@@ -34,7 +37,7 @@ from sense.timeutil import in_window
 BENCH_DIR = Path(__file__).resolve().parent
 SCENARIO_DIR = BENCH_DIR / "scenarios"
 CASES_PATH = REPO_ROOT / "learn" / "eval_cases.csv"
-BUILDER_VERSION = 1
+BUILDER_VERSION = 2
 
 
 # ---------------------------------------------------------------- masking
@@ -124,8 +127,15 @@ def build_scenario(
     snap = build_snapshot(as_of, data, scored_cfg)
     result = score(snap, scored_cfg)
 
+    # DataFlag shape. interval_start stays empty so no real time leaks; a flagged
+    # hour is given masked in the detail instead.
     flags = [
-        {"kind": f.kind, "dataset": f.dataset, "hour": mask(f.interval_start, day), "detail": f.detail}
+        {
+            "kind": f.kind,
+            "dataset": f.dataset,
+            "interval_start": None,
+            "detail": f.detail if f.interval_start is None else f"{f.detail} (hour {mask(f.interval_start, day)})",
+        }
         for f in snap.flags
     ]
     intervals = [
@@ -196,15 +206,19 @@ def build_scenario(
             "month": pd.Timestamp(day).month_name(),
             "day_type": day_type(day),
         },
-        "analyst_inputs": {
-            "risk_record": {
-                "peak_probability": round(rec.peak_probability, 4),
-                "likely_window": rec.likely_window.model_dump(),
-                "top_drivers": rec.top_drivers,
-                "baseline_alert": rec.baseline_alert,
-            },
+        # The scan's risk record without its timestamp (the scan is scan.label).
+        "risk_record": {
+            "peak_probability": round(rec.peak_probability, 4),
+            "likely_window": rec.likely_window.model_dump(),
+            "top_drivers": rec.top_drivers,
+            "baseline_alert": rec.baseline_alert,
+        },
+        # ScanContext fields except notice_hours, which FakeTools.scan_context()
+        # takes from facility.json. Each bench case starts fresh.
+        "context": {
+            "curtailment_used": {"month_hours": 0.0, "summer_hours": 0.0},
             "earlier_calls_today": [],
-            "curtailment_used": {"this_month_hours": 0, "this_summer_hours": 0, "note": "each bench case starts fresh"},
+            "data_flags": flags,
         },
         "tools": {
             "get_month_peak": {

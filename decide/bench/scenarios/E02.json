@@ -6,26 +6,33 @@
   "month": "July",
   "day_type": "weekday"
  },
- "analyst_inputs": {
-  "risk_record": {
-   "peak_probability": 0.6071,
-   "likely_window": {
-    "start_hour": 14,
-    "end_hour": 19
-   },
-   "top_drivers": [
-    "Forecast peak 83,784 MW at 16:00 vs month-to-date peak 82,592 MW (+1,193 MW, +1.4%)",
-    "Forecast net load peak 63,961 MW at 18:00 (wind 7,710 MW, solar 12,193 MW at the load peak)",
-    "Temperature forecast at 16:00: Austin 108°F, Dallas 112°F, Houston 106°F, San Antonio 105°F"
-   ],
-   "baseline_alert": true
+ "risk_record": {
+  "peak_probability": 0.6071,
+  "likely_window": {
+   "start_hour": 14,
+   "end_hour": 19
+  },
+  "top_drivers": [
+   "Forecast peak 83,784 MW at 16:00 vs month-to-date peak 82,592 MW (+1,193 MW, +1.4%)",
+   "Forecast net load peak 63,961 MW at 18:00 (wind 7,710 MW, solar 12,193 MW at the load peak)",
+   "Temperature forecast at 16:00: Austin 108°F, Dallas 112°F, Houston 106°F, San Antonio 105°F"
+  ],
+  "baseline_alert": true
+ },
+ "context": {
+  "curtailment_used": {
+   "month_hours": 0.0,
+   "summer_hours": 0.0
   },
   "earlier_calls_today": [],
-  "curtailment_used": {
-   "this_month_hours": 0,
-   "this_summer_hours": 0,
-   "note": "each bench case starts fresh"
-  }
+  "data_flags": [
+   {
+    "kind": "hourly_only",
+    "dataset": "actual_load",
+    "interval_start": null,
+    "detail": "15-minute load requested but none available for this time; hourly NP6-345 used"
+   }
+  ]
  },
  "tools": {
   "get_month_peak": {
@@ -4235,7 +4242,7 @@
     {
      "kind": "hourly_only",
      "dataset": "actual_load",
-     "hour": null,
+     "interval_start": null,
      "detail": "15-minute load requested but none available for this time; hourly NP6-345 used"
     }
    ]
@@ -4978,7 +4985,7 @@
    "n_days": 122
   },
   "built_from": "data/backtest",
-  "builder_version": 1,
+  "builder_version": 2,
   "has_forecast_today": true
  }
 }
