@@ -67,6 +67,41 @@ published later is in it.
   had published that summer's 4CP by the scan (it publishes in November);
   otherwise `"not published yet"`.
 
+## Replay any day (full-summer backtests)
+
+The nine scenario files cover only the eval cases. `ReplayData` builds the same
+kind of toolbox for **any** in-season day and **any** scan hour, on the fly, with
+the same guarantees: point-in-time, dates masked, no answers, and a forecast-error
+calibration that never uses the day's own summer.
+
+```python
+from datetime import date
+from decide.bench.replay import ReplayData
+
+replay = ReplayData.load()                       # data/backtest; ~80 s once (each day's 07:00 view)
+tools = replay.toolbox(date(2024, 8, 20), hour=9)   # a fresh Toolbox, ~0.3 s
+tools = replay.toolbox_at(result.record.timestamp)  # from a RiskResult (learn/backtest.py)
+```
+
+- **Calibration:** pooled over the other summers in the data. 2023 days use 2024,
+  and 2024 days use 2023. Pass `calibration_summers` to restrict which summers
+  may be used.
+- **Holdout:** load both sets so 2025 scans see 2023–2024 as history, but never
+  calibrate on 2025:
+
+  ```python
+  replay = ReplayData.load(["data/backtest", "data/holdout"], calibration_summers=[2023, 2024])
+  ```
+
+- **Later scans** (e.g. 9 a.m. when the trigger fires): the forecast covers only
+  the hours still ahead, issued before the scan. Similar days are still compared
+  as their own 07:00 scan saw them.
+- **Check one scan by hand:**
+  `python -m decide.bench.replay --day 2024-08-20 --hour 9`
+
+On 2023–2024 every one of the 244 summer days builds at 07:00, with no date
+leaks, and replaying 2023-06-27 at 07:00 reproduces `scenarios/E01.json` exactly.
+
 ## The 11 tools
 
 | Tool | Returns |
