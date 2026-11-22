@@ -39,10 +39,13 @@ transmission charges. Full architecture: [docs/Blueprint.md](docs/Blueprint.md).
   window applies to snapshots and decisions (risk scores, cases, alerts).
 - **Backtests must be honest:** in replay mode, serve only data stamped
   before the simulated "now."
-- **Never commit `.env` or data files** (`data/`, `*.db`, `*.sqlite`), with one
-  exception: `data/backtest/` holds the processed ERCOT and weather files for
-  the backtest (summers 2023–2024, 23.7 MB, see its README). Add to it only
-  through a PR. Raw pulls (`data/raw/`) and everything else in `data/` stay local.
+- **Never commit `.env` or data files** (`data/`, `*.db`, `*.sqlite`), with two
+  exceptions, each changed only through a PR (see their READMEs):
+  - `data/backtest/`: processed ERCOT and weather files for summers 2023–2024
+    (23.7 MB). Tune and calibrate on these.
+  - `data/holdout/`: summer 2025 (11.3 MB), the final test set. Never tune,
+    calibrate or pick thresholds on it; run it once at the end.
+  Raw pulls (`data/raw/`) and everything else in `data/` stay local.
 - Branch off `main`, open a PR, one reviewer before merge.
 
 ## Dev
