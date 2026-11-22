@@ -1,0 +1,198 @@
+"""Fake versions of the 11 read-only tools the Analyst and Skeptic prompts name.
+
+Each answers from one scenario file instead of a live MCP server, and every call
+is recorded in ``FakeTools.log`` so the code checks in docs/code_checks.md can
+verify that cited tools were really called.
+
+What the fakes return:
+- Grid data and weather (get_intervals, get_forecast, get_month_peak,
+  get_risk_score, get_weather): real ERCOT and Open-Meteo data from
+  data/backtest, as of the scan, with dates masked (see decide.bench.scenario).
+- find_similar_days: past in-season days, as their own morning scan saw them,
+  ranked by how close their forecast margin over the month's peak was to today's.
+- get_past_calls, search_docs, search_lessons: empty, with a note. No calls are
+  logged yet, and the knowledge base and lessons store are not built.
+- get_profile, get_curtail_cost: the PLACEHOLDER facility in facility.json.
+
+``TOOL_SPECS`` gives each tool's name, description and JSON input schema, in the
+shape model APIs take for tool use.
+"""
+
+from __future__ import annotations
+
+import json
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+from schemas.window import SCAN_WINDOW_END_HOUR, SCAN_WINDOW_START_HOUR
+
+FACILITY_PATH = Path(__file__).resolve().parent / "facility.json"
+GRID_DATA_TOOLS = frozenset({"get_intervals", "get_forecast", "get_month_peak", "get_risk_score"})
+
+
+def _schema(props: dict | None = None, required: list[str] | None = None) -> dict:
+    return {"type": "object", "properties": props or {}, "required": required or [], "additionalProperties": False}
+
+
+_HOUR = {"type": "integer", "minimum": SCAN_WINDOW_START_HOUR, "maximum": SCAN_WINDOW_END_HOUR}
+
+TOOL_SPECS: list[dict] = [
+    {"name": "get_intervals", "description": "Completed hours this month (7 a.m.-7 p.m.): actual load, the forecast made before the hour, wind, solar, net load, temperature and the month-to-date peak. Times are relative to today (D0); D-1 is yesterday.",
+     "input_schema": _schema({"days_back": {"type": "integer", "minimum": 1, "maximum": 31, "description": "How many recent days to return (default 3)."}})},
+    {"name": "get_forecast", "description": "ERCOT's latest load, wind, solar and net-load forecast for the hours still ahead today, with when each was issued.",
+     "input_schema": _schema()},
+    {"name": "get_month_peak", "description": "Highest completed hourly load this month so far, and when it happened.",
+     "input_schema": _schema()},
+    {"name": "get_risk_score", "description": "The risk model's record for this scan: peak probability, likely window, top drivers, baseline alert, the forecast-error calibration used, and data-quality flags.",
+     "input_schema": _schema()},
+    {"name": "get_weather", "description": "Temperature forecast (deg F) for Dallas, Houston, Austin and San Antonio for the hours still ahead today.",
+     "input_schema": _schema()},
+    {"name": "find_similar_days", "description": "Earlier summer days whose morning forecast margin over the month's peak was closest to today's, with what actually happened and whether the day was an official 4CP (when ERCOT had published it).",
+     "input_schema": _schema({"k": {"type": "integer", "minimum": 1, "maximum": 20, "description": "How many days (default 5)."}})},
+    {"name": "get_past_calls", "description": "Earlier calls this system made and how they turned out.",
+     "input_schema": _schema({"days_back": {"type": "integer", "minimum": 1, "maximum": 400}})},
+    {"name": "search_docs", "description": "Search ERCOT 4CP rules, tariff text and facility procedures.",
+     "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
+    {"name": "search_lessons", "description": "Search lessons the team approved from past months.",
+     "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
+    {"name": "get_profile", "description": "The facility's curtailable load, notice time, daily limit and cost settings.",
+     "input_schema": _schema()},
+    {"name": "get_curtail_cost", "description": "Cost of curtailing for a window today, and the transmission charges at stake if today sets the month's 4CP.",
+     "input_schema": _schema({"start_hour": _HOUR, "end_hour": _HOUR}, ["start_hour", "end_hour"])},
+]
+TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
+
+
+@dataclass
+class LogEntry:
+    seq: int
+    tool: str
+    args: dict
+    ok: bool
+    error: str | None = None
+
+
+@dataclass
+class FakeTools:
+    """The bench's toolbox for one scenario. Call tools with ``call(name, args)``."""
+
+    scenario: dict
+    facility: dict = field(default_factory=lambda: json.loads(FACILITY_PATH.read_text()))
+    log: list[LogEntry] = field(default_factory=list)
+
+    # ------------------------------------------------------------ dispatch
+
+    def call(self, name: str, args: dict | None = None) -> dict:
+        """Run one tool and log it. Bad calls are logged and returned as errors,
+        so an agent sees what went wrong instead of the run crashing."""
+        args = dict(args or {})
+        seq = len(self.log) + 1
+        try:
+            if name not in TOOL_NAMES:
+                raise ValueError(f"unknown tool {name!r}")
+            self._check_args(name, args)
+            out = getattr(self, f"_t_{name}")(**args)
+        except (ValueError, TypeError) as exc:
+            self.log.append(LogEntry(seq, name, args, False, str(exc)))
+            return {"error": str(exc)}
+        self.log.append(LogEntry(seq, name, args, True))
+        return out
+
+    def called(self) -> set[str]:
+        """Names of tools that ran successfully in this run."""
+        return {e.tool for e in self.log if e.ok}
+
+    @staticmethod
+    def _check_args(name: str, args: dict) -> None:
+        schema = next(t["input_schema"] for t in TOOL_SPECS if t["name"] == name)
+        props = schema["properties"]
+        extra = set(args) - set(props)
+        if extra:
+            raise ValueError(f"{name} takes no argument(s) {sorted(extra)}")
+        missing = [k for k in schema["required"] if k not in args]
+        if missing:
+            raise ValueError(f"{name} needs {missing}")
+        for key, value in args.items():
+            spec = props[key]
+            if spec["type"] == "integer":
+                if not isinstance(value, int) or isinstance(value, bool):
+                    raise ValueError(f"{key} must be an integer")
+                if not spec.get("minimum", value) <= value <= spec.get("maximum", value):
+                    raise ValueError(f"{key} must be between {spec.get('minimum')} and {spec.get('maximum')}")
+            if spec["type"] == "string" and not isinstance(value, str):
+                raise ValueError(f"{key} must be a string")
+
+    # ------------------------------------------------------------ tools
+
+    @property
+    def _t(self) -> dict:
+        return self.scenario["tools"]
+
+    def _t_get_intervals(self, days_back: int = 3) -> dict:
+        keep = {f"D-{n}" for n in range(1, days_back + 1)} | {"D0"}
+        rows = [r for r in self._t["get_intervals"] if r["hour"].split()[0] in keep]
+        return {"scan": self.scenario["scan"]["label"], "rows": rows}
+
+    def _t_get_forecast(self) -> dict:
+        return {"scan": self.scenario["scan"]["label"], "rows": self._t["get_forecast"]}
+
+    def _t_get_month_peak(self) -> dict:
+        return {"month": self.scenario["scan"]["month"], **self._t["get_month_peak"]}
+
+    def _t_get_risk_score(self) -> dict:
+        return self._t["get_risk_score"]
+
+    def _t_get_weather(self) -> dict:
+        return {"rows": self._t["get_weather"]}
+
+    def _t_find_similar_days(self, k: int = 5) -> dict:
+        today = self._t["today"]
+        pool = self._t["similar_day_candidates"]
+
+        def distance(c: dict) -> tuple:
+            if today["margin_pct"] is None or c["margin_pct"] is None:
+                gap = abs(c["forecast_peak_mw"] - today["forecast_peak_mw"]) / today["forecast_peak_mw"] * 100
+            else:
+                gap = abs(c["margin_pct"] - today["margin_pct"])
+            return (c["day_type"] != today["day_type"], round(gap, 4), c["day"])
+
+        ranked = sorted(pool, key=distance)[:k]
+        return {
+            "today": today,
+            "ranked_by": "same weekday/weekend first, then closest forecast margin over the month-to-date peak",
+            "days": ranked,
+            "pool_size": len(pool),
+        }
+
+    def _t_get_past_calls(self, days_back: int = 30) -> dict:
+        return {"calls": [], "note": "No past calls: the bench starts every case with an empty call history."}
+
+    def _t_search_docs(self, query: str) -> dict:
+        return {"query": query, "results": [], "note": "Knowledge base not built yet; no documents to search."}
+
+    def _t_search_lessons(self, query: str) -> dict:
+        return {"query": query, "results": [], "note": "No approved lessons yet."}
+
+    def _t_get_profile(self) -> dict:
+        return dict(self.facility)
+
+    def _t_get_curtail_cost(self, start_hour: int, end_hour: int) -> dict:
+        if start_hour >= end_hour:
+            raise ValueError("start_hour must be before end_hour")
+        f = self.facility
+        hours = end_hour - start_hour
+        return {
+            "status": f["status"],
+            "window": {"start_hour": start_hour, "end_hour": end_hour},
+            "hours": hours,
+            "curtailed_mwh": f["curtailable_mw"] * hours,
+            "curtail_cost_usd": round(f["curtailable_mw"] * hours * f["curtail_cost_per_mwh"], 2),
+            "charges_at_stake_usd": round(f["curtailable_mw"] * 1000 * f["transmission_cost_per_kw_year"] / 4, 2),
+            "over_daily_limit": hours > f["max_curtail_hours_per_day"],
+        }
+
+
+def tool_result_text(result: Any) -> str:
+    """A tool result as the compact JSON string most model APIs expect."""
+    return json.dumps(result, ensure_ascii=False, separators=(",", ":"))

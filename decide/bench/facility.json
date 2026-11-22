@@ -1,0 +1,10 @@
+{
+  "status": "PLACEHOLDER: not researched and not a team decision. Replace when the team chooses the facility type and its costs (docs/design_decisions.md, open decisions).",
+  "name": "Placeholder flexible load",
+  "curtailable_mw": 10.0,
+  "notice_hours": 2,
+  "max_curtail_hours_per_day": 4,
+  "curtail_cost_per_mwh": 100.0,
+  "transmission_cost_per_kw_year": 50.0,
+  "notes": "notice_hours matches the 2-hour assumption in learn/backtest.py. Charges at stake if today sets the month's 4CP = curtailable_mw x 1000 x transmission_cost_per_kw_year / 4 (each of the four 4CP months sets a quarter of next year's charge)."
+}
