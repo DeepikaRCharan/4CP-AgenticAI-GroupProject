@@ -115,7 +115,11 @@ def test_builder_masks_and_cuts_at_the_scan():
 
 def test_calibration_uses_only_the_named_summer():
     feats = pd.DataFrame({"day": [date(2023, 7, 1), date(2023, 7, 2), date(2024, 7, 1)], "error_mw": [100.0, 300.0, 9999.0]})
-    assert calibration(feats, 2023) == {"summer": 2023, "sd_mw": pytest.approx(141.421, abs=1e-3), "bias_mw": 200.0, "n_days": 2}
+    assert calibration(feats, 2023) == {
+        "summer": 2023, "summers": [2023], "sd_mw": pytest.approx(141.421, abs=1e-3), "bias_mw": 200.0, "n_days": 2
+    }
+    pooled = calibration(feats, [2023, 2024])
+    assert pooled["summers"] == [2023, 2024] and pooled["n_days"] == 3 and "summer" not in pooled
 
 
 # ---------------------------------------------------------------- the fake Toolbox
