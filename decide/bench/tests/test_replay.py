@@ -98,6 +98,26 @@ def test_bad_days_and_hours_are_refused(replay):
         replay.toolbox(date(2025, 7, 10), hour=19)
 
 
+def test_toolbox_carries_the_months_curtailment_days(replay):
+    cost = replay.toolbox(date(2025, 7, 10), events_used_this_month=3).call_data(
+        "get_curtail_cost", {"start_hour": 15, "end_hour": 18}
+    )
+    assert cost["events_left_this_month"] == 0 and not cost["within_monthly_cap"]
+    at = replay.toolbox_at(pd.Timestamp("2025-07-10 07:00", tz=CT), events_used_this_month=1)
+    assert at.events_used_this_month == 1
+
+
+def test_replayed_tools_never_return_meta(replay):
+    from decide.bench.tests.test_bench import EVERY_TOOL
+
+    tools = replay.toolbox(date(2025, 7, 10), hour=12)
+    out = {name: tools.call(name, args) for name, args in EVERY_TOOL.items()}
+    assert all(e.ok for e in tools.log)
+    assert tools.scenario["meta"]["day"] not in "".join(out.values())
+    blind = replace(tools, scenario={k: v for k, v in tools.scenario.items() if k != "meta"}, log=[])
+    assert {name: blind.call(name, args) for name, args in EVERY_TOOL.items()} == out
+
+
 def test_each_toolbox_has_its_own_call_log(replay):
     a, b = replay.toolbox(date(2025, 7, 10)), replay.toolbox(date(2025, 7, 10))
     a.call("get_forecast", {})

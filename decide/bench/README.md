@@ -93,6 +93,9 @@ tools = replay.toolbox_at(result.record.timestamp)  # from a RiskResult (learn/b
   replay = ReplayData.load(["data/backtest", "data/holdout"], calibration_summers=[2023, 2024])
   ```
 
+- **Monthly cap:** pass the curtailment days the backtest has already used this
+  month, `replay.toolbox(day, hour, events_used_this_month=n)`, so
+  `get_curtail_cost` shows how many of the 3 are left.
 - **Later scans** (e.g. 9 a.m. when the trigger fires): the forecast covers only
   the hours still ahead, issued before the scan. Similar days are still compared
   as their own 07:00 scan saw them.

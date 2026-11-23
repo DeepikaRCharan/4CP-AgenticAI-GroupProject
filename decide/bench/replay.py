@@ -118,12 +118,18 @@ class ReplayData:
         calib = self.calibration_for(day.year)
         return build_scenario({"case_id": REPLAY_CASE_ID, "day": day.isoformat()}, self.data, self.features, calib, self.cfg, hour)
 
-    def toolbox(self, day: date, hour: int = 7, facility: dict | None = None) -> FakeTools:
-        """A fresh FakeTools (a Toolbox) for one scan. Make one per agent run."""
-        sc = self.scenario(day, hour)
-        return FakeTools(sc) if facility is None else FakeTools(sc, facility=facility)
+    def toolbox(
+        self, day: date, hour: int = 7, facility: dict | None = None, *, events_used_this_month: int = 0
+    ) -> FakeTools:
+        """A fresh FakeTools (a Toolbox) for one scan. Make one per agent run.
 
-    def toolbox_at(self, as_of, facility: dict | None = None) -> FakeTools:
+        events_used_this_month: curtailment days the backtest has already used
+        this month, for the facility's monthly cap (get_curtail_cost)."""
+        sc = self.scenario(day, hour)
+        kwargs = {} if facility is None else {"facility": facility}
+        return FakeTools(sc, events_used_this_month=events_used_this_month, **kwargs)
+
+    def toolbox_at(self, as_of, facility: dict | None = None, *, events_used_this_month: int = 0) -> FakeTools:
         """Same, from a scan timestamp such as ``RiskResult.record.timestamp``."""
         ts = pd.Timestamp(as_of)
         if ts.tzinfo is None:
@@ -131,7 +137,7 @@ class ReplayData:
         ts = ts.tz_convert(CT)
         if ts.minute or ts.second:
             raise ValueError(f"{ts} is not an on-the-hour scan")
-        return self.toolbox(ts.date(), ts.hour, facility)
+        return self.toolbox(ts.date(), ts.hour, facility, events_used_this_month=events_used_this_month)
 
 
 def main(argv=None) -> None:  # python -m decide.bench.replay --day 2024-08-20 --hour 9
