@@ -96,12 +96,12 @@ tools = replay.toolbox_at(result.record.timestamp)  # from a RiskResult (learn/b
 - **Same numbers as the backtest:** for an agent run next to a backtest row, give
   `ReplayData` the same data, config and calibrations the backtest uses. Then the
   agents' risk record has the row's `peak_probability` (tested against
-  `replay_day`, and against `run_backtest` once #14 is in), and the data is
+  `replay_day` and `run_backtest`), and the data is
   loaded once, not twice:
 
   ```python
   from learn.backtest import run_backtest
-  from learn.calibration import leave_one_summer_out_calibrations   # #14
+  from learn.calibration import leave_one_summer_out_calibrations
   from sense.fourcp import load_4cp
 
   cfg = SenseConfig()

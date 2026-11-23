@@ -10,7 +10,8 @@ import pandas as pd
 import pytest
 
 from decide.bench.replay import ReplayData, combine
-from learn.backtest import replay_day
+from learn.backtest import replay_day, run_backtest
+from learn.calibration import leave_one_summer_out_calibrations
 from sense.config import CT, SenseConfig
 from sense.tests.synthetic import make_data
 
@@ -102,7 +103,7 @@ def test_calibration_summers_keep_a_holdout_out_of_calibration():
 
 
 def test_fixed_calibrations_are_used_as_given():
-    # SYNTHETIC. A read-only mapping, like learn.calibration.Calibration in #14.
+    # SYNTHETIC. A read-only mapping, like learn.calibration.Calibration.
     fixed = MappingProxyType({"summers": (2023,), "sd_mw": 1500.0, "bias_mw": -100.0, "n_days": 10})
     data = _two_summers()
     rd = ReplayData(data, calibrations={2025: fixed})
@@ -136,14 +137,11 @@ def test_the_toolbox_scores_every_day_like_the_backtest(replay):
 
 def test_the_toolbox_matches_run_backtest_with_the_same_calibrations(tmp_path):
     """With one leave-one-summer-out mapping, each backtest row's peak_probability
-    is the agents'. Runs once learn/calibration.py (#14) is in. SYNTHETIC July 2023
-    and July 2024: a calibration run refuses 2025 rows."""
-    calibration = pytest.importorskip("learn.calibration", reason="needs learn/calibration.py from #14")
-    from learn.backtest import run_backtest
-
+    is the agents'. SYNTHETIC July 2023 and July 2024: a calibration run refuses
+    2025 rows."""
     data = combine(_bumped(date(2023, 7, 1), 137, 900), _bumped(date(2024, 7, 1), 251, 700))
     cfg = SenseConfig(data_dir=tmp_path / "data")
-    cals = calibration.leave_one_summer_out_calibrations(data, cfg)
+    cals = leave_one_summer_out_calibrations(data, cfg)
     replay = ReplayData(data, cfg, calibrations=cals)
     fourcp = pd.DataFrame(  # SYNTHETIC official 4CP table in load_4cp()'s shape: July 10, 17:00
         {
