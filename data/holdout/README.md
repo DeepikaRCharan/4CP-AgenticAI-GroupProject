@@ -31,13 +31,33 @@ are the same as in `data/backtest/README.md`.
 
 No missing hours, no missing postings, no duplicates. As in the other summers,
 the last hour (Sept 30 23:00) has no wind or solar *actual*, because it is posted
-after midnight on Oct 1. One wind posting (2025-07-03 14:55) is shorter than the
-rest; the hours it misses are covered by the posting before it.
+after midnight on Oct 1.
+
+Four wind postings are shorter than the usual 216 rows; they account for the 252
+rows the wind total is short of 2,928 × 216. Solar has none. A snapshot takes each
+hour from the latest posting that has it, so an hour a short posting lacks comes
+from the posting before it. Only one of the four changes what a scan sees in the
+7 a.m.–7 p.m. window:
+
+| Wind posting (US Central) | Rows | Effect on scans |
+| --- | --- | --- |
+| 2025-07-03 14:55 | 156 | None: it lacks only hours on July 4, 5, 8 and 9, which later postings have |
+| **2025-08-01 06:55** | **133** | **The 07:00 scan on Aug 1 uses the 05:55 forecast for 07:00–12:00 (6 hours)** |
+| 2025-08-01 07:55 | 144 | None: it has every Aug 1 hour from 08:00 to 18:00 |
+| 2025-08-23 14:55 | 179 | None: it lacks only hours on Aug 26–27, which later postings have |
 
 Checked only for structure: snapshots at 07:00 on the four 2025 4CP days build
-with every completed hour and no missing or stale flags. Nothing was scored.
+with every completed hour and no missing or stale flags, and the short postings
+above were found by counting rows per posting (timestamps only). Nothing was
+scored.
+
+The official 2025 4CP intervals are not in this folder. They are in
+`sense/reference/ercot_4cp_intervals.csv`, with 2023 and 2024.
 
 ## What has already been seen
+
+**Only August–September 2025 is a clean test.** June and July 2025 have been
+seen (below), so results on them don't count as holdout evidence.
 
 Keep this list honest; anything added here is no longer a clean test.
 
