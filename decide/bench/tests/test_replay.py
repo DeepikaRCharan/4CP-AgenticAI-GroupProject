@@ -103,8 +103,10 @@ def test_toolbox_carries_the_months_curtailment_days(replay):
         "get_curtail_cost", {"start_hour": 15, "end_hour": 18}
     )
     assert cost["events_left_this_month"] == 0 and not cost["within_monthly_cap"]
-    at = replay.toolbox_at(pd.Timestamp("2025-07-10 07:00", tz=CT), events_used_this_month=1)
-    assert at.events_used_this_month == 1
+    morning = {"decision": "curtail", "window": {"start_hour": 15, "end_hour": 18}}
+    at = replay.toolbox_at(pd.Timestamp("2025-07-10 12:00", tz=CT), events_used_this_month=3, earlier_calls_today=[morning])
+    assert at.scan_context()["events_used_this_month"] == 3
+    assert at.call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 19})["within_monthly_cap"]  # a revision
 
 
 def test_replayed_tools_never_return_meta(replay):

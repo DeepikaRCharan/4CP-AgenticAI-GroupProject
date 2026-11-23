@@ -163,9 +163,10 @@ def test_every_call_is_logged_as_tool_calls_including_bad_ones():
 def test_scan_context_matches_the_orchestrators_fields():
     t = FakeTools(load_scenario("E01"))
     ctx = t.scan_context()
-    assert set(ctx) == {"notice_hours", "curtailment_used", "earlier_calls_today", "data_flags"}
+    assert set(ctx) == {"notice_hours", "curtailment_used", "events_used_this_month", "earlier_calls_today", "data_flags"}
     assert ctx["notice_hours"] == t.facility["notice_hours"] == 2
     assert ctx["curtailment_used"] == {"month_hours": 0.0, "summer_hours": 0.0}
+    assert ctx["events_used_this_month"] == 0 and ctx["earlier_calls_today"] == []
 
 
 def test_intervals_and_similar_days_respect_their_arguments():
@@ -202,6 +203,23 @@ def test_monthly_cap_of_three_curtailment_days():
     assert full["events_left_this_month"] == 0 and not full["within_monthly_cap"]
     with pytest.raises(ValueError):
         FakeTools(sc, events_used_this_month=-1)
+
+
+def test_a_revised_window_today_is_not_a_new_event():
+    # One curtail day is one event; a new window later the same day revises it.
+    from schemas.case import Call
+
+    sc, window = load_scenario("E01"), {"start_hour": 16, "end_hour": 19}
+    morning = _call()  # curtail 15-18 at an earlier scan today
+    for earlier in (morning, Call.model_validate(morning)):
+        t = FakeTools(sc, events_used_this_month=3, earlier_calls_today=[earlier])
+        cost = t.call_data("get_curtail_cost", window)
+        assert cost["revises_todays_curtail"] and cost["within_monthly_cap"] and cost["events_left_this_month"] == 0
+        assert t.scan_context()["earlier_calls_today"][0]["decision"] == "curtail"
+    # An earlier stand_by today is not an event, so a 4th curtail day is still refused.
+    t = FakeTools(sc, events_used_this_month=3, earlier_calls_today=[_call(decision="stand_by")])
+    cost = t.call_data("get_curtail_cost", window)
+    assert not cost["revises_todays_curtail"] and not cost["within_monthly_cap"]
 
 
 def test_cost_sensitivity_at_100_and_400_per_mwh():

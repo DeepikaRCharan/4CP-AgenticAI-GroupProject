@@ -21,8 +21,8 @@ tools.tool_specs()                           # name, description, input_schema
 tools.call("get_risk_score", {})             # JSON text, as an agent sees it
 tools.call_data("get_risk_score")            # the same result as a dict
 
-context = tools.scan_context()               # ScanContext fields: notice_hours,
-                                             # curtailment_used, earlier_calls_today, data_flags
+context = tools.scan_context()               # ScanContext fields: notice_hours, curtailment_used,
+                                             # events_used_this_month, earlier_calls_today, data_flags
 tools.tool_calls()                           # [{name, input, ok}, ...]: the ToolCall log
 tools.called()                               # names that ran: check_draft's tools_called
 
@@ -93,9 +93,10 @@ tools = replay.toolbox_at(result.record.timestamp)  # from a RiskResult (learn/b
   replay = ReplayData.load(["data/backtest", "data/holdout"], calibration_summers=[2023, 2024])
   ```
 
-- **Monthly cap:** pass the curtailment days the backtest has already used this
-  month, `replay.toolbox(day, hour, events_used_this_month=n)`, so
-  `get_curtail_cost` shows how many of the 3 are left.
+- **Monthly cap:** pass the backtest's state so far,
+  `replay.toolbox(day, hour, events_used_this_month=n, earlier_calls_today=calls)`,
+  so `get_curtail_cost` shows how many of the 3 days are left and treats a new
+  window on a day that already curtailed as a revision.
 - **Later scans** (e.g. 9 a.m. when the trigger fires): the forecast covers only
   the hours still ahead, issued before the scan. Similar days are still compared
   as their own 07:00 scan saw them.
@@ -141,6 +142,15 @@ running count, so `get_curtail_cost` shows the days left:
 
 ```python
 tools = FakeTools(scenario, events_used_this_month=2)   # within_monthly_cap: True, 1 left
+```
+
+One curtail day is one event. A new window later the same day revises that
+day's call and does not use up another: pass the day's earlier calls, and with a
+curtail among them `get_curtail_cost` reports `revises_todays_curtail: true` and
+stays within the cap.
+
+```python
+tools = FakeTools(scenario, events_used_this_month=3, earlier_calls_today=[morning_call])
 ```
 
 Cost sensitivity: run the same cases with each facility from

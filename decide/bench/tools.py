@@ -100,12 +100,18 @@ class FakeTools:
     """The bench's ``Toolbox`` for one scenario. Make a new one for each run.
 
     events_used_this_month: curtailment days already used this month, for the
-    monthly cap. Bench cases start at 0; a summer backtest passes its running count.
+    monthly cap (one curtail day is one event). Bench cases start at 0; a summer
+    backtest passes its running count.
+    earlier_calls_today: calls made at earlier scans today (``Call`` models or
+    dicts). Default: the scenario's, which is none for every bench case. A
+    curtail among them means today is already an event, so a revised window
+    today does not use up another.
     """
 
     scenario: dict
     facility: dict = field(default_factory=load_facility)
     events_used_this_month: int = 0
+    earlier_calls_today: list | None = None
     log: list[LogEntry] = field(default_factory=list)
 
     def __post_init__(self) -> None:
@@ -150,15 +156,23 @@ class FakeTools:
 
     def scan_context(self) -> dict[str, Any]:
         """The scan context, with the orchestrator's ScanContext fields:
-        notice_hours (from facility.json), curtailment_used, earlier_calls_today,
-        data_flags."""
+        notice_hours (from facility.json), curtailment_used,
+        events_used_this_month, earlier_calls_today, data_flags."""
         ctx = self.scenario["context"]
         return {
             "notice_hours": int(self.facility["notice_hours"]),
             "curtailment_used": dict(ctx["curtailment_used"]),
-            "earlier_calls_today": list(ctx["earlier_calls_today"]),
+            "events_used_this_month": self.events_used_this_month,
+            "earlier_calls_today": self._earlier_calls(),
             "data_flags": [dict(f) for f in ctx["data_flags"]],
         }
+
+    def _earlier_calls(self) -> list[dict[str, Any]]:
+        calls = self.scenario["context"]["earlier_calls_today"] if self.earlier_calls_today is None else self.earlier_calls_today
+        return [c.model_dump(mode="json") if hasattr(c, "model_dump") else dict(c) for c in calls]
+
+    def _curtailed_today(self) -> bool:
+        return any(c.get("decision") == "curtail" for c in self._earlier_calls())
 
     @staticmethod
     def _check_args(name: str, args: dict) -> None:
@@ -240,6 +254,7 @@ class FakeTools:
         f = self.facility
         hours = end_hour - start_hour
         cap, used = int(f["max_events_per_month"]), self.events_used_this_month
+        revision = self._curtailed_today()  # today is already an event; a new window today is not another
         return {
             "window": {"start_hour": start_hour, "end_hour": end_hour},
             "hours": hours,
@@ -249,7 +264,8 @@ class FakeTools:
             "max_events_per_month": cap,
             "events_used_this_month": used,
             "events_left_this_month": max(cap - used, 0),
-            "within_monthly_cap": used < cap,
+            "revises_todays_curtail": revision,
+            "within_monthly_cap": revision or used < cap,
         }
 
 
