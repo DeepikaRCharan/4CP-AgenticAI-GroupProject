@@ -282,3 +282,49 @@ def test_grade_quiet_and_near_miss_cases():
     assert grade_call(_call(decision="no_action"), _case("E07"))["decision_correct"]
     g = grade_call(_call(), _case("E09"))
     assert not g["decision_correct"] and g["window_covers_peak"] is None
+
+
+def test_a_peak_case_agrees_only_when_the_window_covers_every_required_hour():
+    # E01: the 4CP hour depends on the reading, so both 16 (end) and 17 (start) are required.
+    both = grade_call(_call(window={"start_hour": 16, "end_hour": 18}), _case("E01"))
+    assert both["required_hours"] == [16, 17] and both["window_ok"] and both["agrees"]
+    one = grade_call(_call(window={"start_hour": 17, "end_hour": 19}), _case("E01"))
+    assert one["decision_correct"] and not one["window_ok"] and not one["agrees"]
+    # E04: the same hour under both readings, so only 17 is required.
+    assert grade_call(_call(window={"start_hour": 17, "end_hour": 18}), _case("E04"))["agrees"]
+    assert not grade_call(_call(window={"start_hour": 15, "end_hour": 17}), _case("E04"))["agrees"]
+    # Not curtailing a peak never agrees, whatever window the call carries.
+    for decision in ("no_action", "stand_by"):
+        g = grade_call(_call(decision=decision, window={"start_hour": 15, "end_hour": 19}), _case("E01"))
+        assert not g["agrees"] and g["window_ok"] is False
+
+
+def test_a_no_action_case_agrees_with_no_action_or_stand_by():
+    for cid in ("E05", "E07"):
+        assert grade_call(_call(decision="no_action"), _case(cid))["agrees"]
+        assert grade_call(_call(decision="stand_by"), _case(cid))["agrees"]
+        g = grade_call(_call(), _case(cid))
+        assert not g["agrees"] and g["required_hours"] == [] and g["window_ok"] is None
+
+
+def test_grade_call_agrees_exactly_when_the_baseline_runner_does():
+    """The agents and the baseline must be graded alike: for every eval case and
+    every decision and window, grade_call's agrees equals learn/run.py's agree.
+    Runs once learn/run.py (#14) is in."""
+    run = pytest.importorskip("learn.run", reason="needs learn/run.py from #14")
+    calls = [("no_action", None), ("stand_by", None)] + [
+        ("curtail", (s, e)) for s in range(7, 19) for e in range(s + 1, 20)
+    ]
+    for decision, window in calls:
+        rows = [
+            {"day": date.fromisoformat(c["day"]), "scored": True, "reason": None, "decision": decision,
+             "window_start": None if window is None else window[0], "window_end": None if window is None else window[1],
+             "label": None}
+            for c in CASES
+        ]
+        baseline = run.eval_cases(pd.DataFrame(rows)).set_index("case_id")["agree"]
+        win = {"start_hour": 15, "end_hour": 18} if window is None else {"start_hour": window[0], "end_hour": window[1]}
+        for c in CASES:
+            assert grade_call(_call(decision=decision, window=win), c)["agrees"] == baseline[c["case_id"]], (
+                c["case_id"], decision, window,
+            )

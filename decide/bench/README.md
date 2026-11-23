@@ -26,7 +26,8 @@ context = tools.scan_context()               # ScanContext fields: notice_hours,
 tools.tool_calls()                           # [{name, input, ok}, ...]: the ToolCall log
 tools.called()                               # names that ran: check_draft's tools_called
 
-grade_call(final_call_json, case)            # decision_correct, window_covers_peak
+grade_call(final_call_json, case)            # agrees (the headline grade), decision_correct,
+                                             # required_hours, window_ok, window_covers_peak
 ```
 
 The code checks in `docs/code_checks.md` belong to the orchestrator
@@ -113,6 +114,17 @@ rebuilding when the facility changes.
 
 ## Grading
 
-`grade_call` uses `learn/eval_cases.csv`: for no_action cases, `stand_by` also
-counts as correct; for peak cases the window is checked against the 4CP hour
-under both readings of ERCOT's published time.
+`grade_call` uses `learn/eval_cases.csv`. Its headline grade, `agrees`, is the
+same rule the baseline backtest uses (`eval_cases` in `learn/run.py`), so the
+agents and the baseline are graded alike:
+
+- **no_action cases** agree with `no_action` or `stand_by`.
+- **Peak cases** agree only with `curtail` over a window covering every
+  `required_hours` hour: the 4CP hour under the interval-end reading, plus the
+  start reading's hour when `hour_depends_on_convention` is true (E01–E03 need
+  both 16 and 17; E04 needs 17).
+
+`decision_correct` (the decision alone) and `window_covers_peak` (each reading
+separately) are kept for detail. A test checks that `agrees` matches
+`learn/run.py` for every case, decision and window; it runs once that file
+(#14) is in.
