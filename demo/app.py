@@ -1,6 +1,6 @@
 """Demo viewer for the Decide stage. Reads saved runs and makes no model calls.
 
-    pip install streamlit
+    pip install -r demo/requirements.txt
     streamlit run demo/app.py
 
 Each JSON file in demo/traces/ is one saved run. Format: demo/README.md.
@@ -18,8 +18,8 @@ LABELS = {"curtail": "Curtail", "stand_by": "Stand by", "no_action": "No action"
 st.set_page_config(page_title="4CP Peak Alert Agent", layout="wide")
 
 
-@st.cache_data
 def load_runs(folder: str) -> list[dict]:
+    """Read every run file on each page load, so a run saved while the viewer is open shows up."""
     runs = []
     for path in sorted(Path(folder).glob("*.json")):
         run = json.loads(path.read_text(encoding="utf-8"))
@@ -40,6 +40,38 @@ def baseline_decision(run: dict) -> str:
     return "curtail" if run["case"]["risk_record"]["baseline_alert"] else "no_action"
 
 
+def analyst_version(run: dict) -> str:
+    for item in run.get("trace", []):
+        if item["agent"] == "analyst":
+            return item["prompt_version"]
+    return "?"
+
+
+def is_right(decision: str | None, expected: str | None) -> bool:
+    """Same tolerance as the eval grading: stand_by counts as right when no_action was expected."""
+    return decision == expected or (expected == "no_action" and decision == "stand_by")
+
+
+def agents_right(run: dict, expected: str | None) -> str:
+    grade = run.get("grade")  # saved from decide.bench.grade_call, so the viewer uses the eval rule
+    if grade and "decision_correct" in grade:
+        return "yes" if grade["decision_correct"] else "no"
+    return "yes" if is_right(final_decision(run), expected) else "no"
+
+
+def window_covers_peak(run: dict) -> str:
+    covers = (run.get("grade") or {}).get("window_covers_peak")
+    if not covers:
+        return ""
+    yn = lambda value: "yes" if value else "no"  # noqa: E731
+    return f"end {yn(covers['end_convention'])} / start {yn(covers['start_convention'])}"
+
+
+def run_labels(runs: list[dict]) -> list[str]:
+    labels = [f"{r['case_id']} · {r.get('scan_label', '')} · {analyst_version(r)}" for r in runs]
+    return [lab if labels.count(lab) == 1 else f"{lab} ({r['_file']})" for lab, r in zip(labels, runs)]
+
+
 def overview(runs: list[dict]) -> None:
     rows = []
     for r in runs:
@@ -49,12 +81,14 @@ def overview(runs: list[dict]) -> None:
             {
                 "Case": r["case_id"],
                 "Scan": r.get("scan_label", ""),
+                "Analyst prompt": analyst_version(r),
                 "Expected": expected or "",
                 "Baseline rule": baseline,
                 "Agents": agents or "",
                 "Outcome": r.get("outcome", ""),
-                "Baseline right": "" if not expected else ("yes" if baseline == expected else "no"),
-                "Agents right": "" if not expected else ("yes" if agents == expected else "no"),
+                "Baseline right": "" if not expected else ("yes" if is_right(baseline, expected) else "no"),
+                "Agents right": "" if not expected else agents_right(r, expected),
+                "Window covers 4CP": window_covers_peak(r),
             }
         )
     st.dataframe(pd.DataFrame(rows), hide_index=True)
@@ -140,7 +174,7 @@ def show_run(run: dict) -> None:
     show_final(run)
 
     versions = sorted({t["prompt_version"] for t in run.get("trace", [])})
-    st.caption(f"Prompts: {', '.join(versions)} · Model: {run.get('model', 'not recorded')} · Outcome: {run.get('outcome', '')}")
+    st.caption(f"Prompts: {', '.join(versions)} · Model: {run.get('model') or 'not recorded'} · Outcome: {run.get('outcome', '')}")
 
 
 st.title("4CP Peak Alert Agent")
@@ -151,10 +185,10 @@ if not runs:
     st.info("No saved runs yet. Put run files in demo/traces/ (format in demo/README.md).")
     st.stop()
 
-st.subheader("All cases")
+st.subheader("All runs")
 overview(runs)
 
-labels = [f"{r['case_id']} · {r.get('scan_label', '')}" for r in runs]
-choice = st.sidebar.selectbox("Case", labels)
+labels = run_labels(runs)
+choice = st.sidebar.selectbox("Run", labels)
 st.divider()
 show_run(runs[labels.index(choice)])
