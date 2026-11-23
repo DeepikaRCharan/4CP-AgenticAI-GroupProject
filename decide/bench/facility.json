@@ -1,10 +1,13 @@
 {
-  "status": "PARTLY PLACEHOLDER: notice_hours and charges_at_stake_per_peak_usd follow the team's agreed profile (PR #7 discussion, Hima's proposal). curtailable_mw, max_curtail_hours_per_day and curtail_cost_per_mwh are placeholders until the team picks the facility type.",
-  "name": "Placeholder flexible load",
+  "name": "Flexible load (team's agreed profile)",
+  "curtailable_mw": 1.0,
   "notice_hours": 2,
   "charges_at_stake_per_peak_usd": 15000.0,
-  "curtailable_mw": 10.0,
-  "max_curtail_hours_per_day": 4,
-  "curtail_cost_per_mwh": 100.0,
-  "notes": "charges_at_stake_per_peak_usd is what the facility avoids in next year's transmission charges if a curtail window covers the month's 4CP interval; the Analyst reports it as dollars_at_stake. notice_hours is whole hours, matching the orchestrator's ScanContext and learn/backtest.py."
+  "curtail_cost_per_mwh": 200.0,
+  "max_events_per_month": 3,
+  "notes": "charges_at_stake_per_peak_usd is what the facility saves in next year's transmission charges if a curtail window covers the month's 4CP interval; the Analyst reports it as dollars_at_stake. notice_hours is whole hours, matching the orchestrator's ScanContext and learn/backtest.py. max_events_per_month counts curtailment days: one curtail window on one day is one event.",
+  "bench": {
+    "source": "Facility profile agreed by the team (Deepika's review of PR #10). Final.",
+    "curtail_cost_sensitivity_per_mwh": [100.0, 400.0]
+  }
 }

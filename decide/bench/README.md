@@ -115,21 +115,36 @@ leaks, and replaying 2023-06-27 at 07:00 reproduces `scenarios/E01.json` exactly
 | `get_past_calls()` | Empty: each case starts with no call history |
 | `search_docs(query)` | Empty: knowledge base not built yet |
 | `search_lessons(query)` | Empty: no approved lessons yet |
-| `get_profile()` | The facility (`facility.json`): agreed notice time and charges at stake, placeholder size and cost |
-| `get_curtail_cost(start_hour, end_hour)` | Curtailment cost for the window, and the $15,000 at stake if it covers the 4CP |
+| `get_profile()` | The facility (`facility.json`), without its bench-only settings |
+| `get_curtail_cost(start_hour, end_hour)` | Curtailment cost for the window, the $15,000 at stake if it covers the 4CP, and curtailment days left this month |
 
 Bad calls (unknown tool, wrong arguments) return `{"error": ...}` and are logged
 with `ok=False`; only successful calls count in `called()`.
 
 ## Facility
 
-`facility.json` is **partly placeholder**. Two values follow the team's agreed
-profile (PR #7 discussion): `notice_hours` = 2 (whole hours, as in ScanContext
-and `learn/backtest.py`) and `charges_at_stake_per_peak_usd` = $15,000 (what the
-Analyst reports as `dollars_at_stake`). `curtailable_mw` (10),
-`max_curtail_hours_per_day` (4) and `curtail_cost_per_mwh` ($100) are
-placeholders until the team picks the facility. Edit that one file; no scenario
-needs rebuilding.
+`facility.json` holds the team's agreed facility (final):
+
+| Field | Value |
+| --- | --- |
+| `curtailable_mw` | 1 MW |
+| `notice_hours` | 2 (whole hours, as in ScanContext and `learn/backtest.py`) |
+| `charges_at_stake_per_peak_usd` | $15,000 saved per covered peak (the Analyst's `dollars_at_stake`) |
+| `curtail_cost_per_mwh` | $200, with sensitivity runs at $100 and $400 |
+| `max_events_per_month` | 3 curtailment days (one curtail window on one day is one event) |
+
+Every bench case starts with no curtailment used. A summer backtest passes its
+running count, so `get_curtail_cost` shows the days left:
+
+```python
+tools = FakeTools(scenario, events_used_this_month=2)   # within_monthly_cap: True, 1 left
+```
+
+Cost sensitivity: run the same cases with each facility from
+`cost_sensitivity_facilities()` ($100 and $400/MWh), or any one override with
+`load_facility(curtail_cost_per_mwh=...)`. The `bench` block in `facility.json`
+(source, sensitivity costs) is never shown to the agents. No scenario needs
+rebuilding when the facility changes.
 
 ## Grading
 

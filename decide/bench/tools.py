@@ -14,8 +14,10 @@ What the fakes return:
   ranked by how close their forecast margin over the month's peak was to today's.
 - get_past_calls, search_docs, search_lessons: empty, with a note. No calls are
   logged yet, and the knowledge base and lessons store are not built.
-- get_profile, get_curtail_cost: the facility in facility.json. Notice time and
-  charges at stake follow the team's agreed profile; the rest are placeholders.
+- get_profile, get_curtail_cost: the team's agreed facility in facility.json:
+  1 MW curtailable, 2 hours' notice, $200/MWh to curtail, $15,000 saved per
+  covered peak, at most 3 curtailment days a month. For the cost sensitivity
+  runs ($100 and $400/MWh), see ``cost_sensitivity_facilities()``.
 
 ``TOOL_SPECS`` gives each tool's name, description and JSON input schema
 (Anthropic tool definitions).
@@ -31,6 +33,24 @@ from typing import Any
 from schemas.window import SCAN_WINDOW_END_HOUR, SCAN_WINDOW_START_HOUR
 
 FACILITY_PATH = Path(__file__).resolve().parent / "facility.json"
+BENCH_ONLY = "bench"  # facility.json key the agents never see (source, sensitivity settings)
+
+
+def load_facility(**overrides: Any) -> dict:
+    """facility.json as a dict, with any field overridden, e.g. for a cost
+    sensitivity run: ``load_facility(curtail_cost_per_mwh=400.0)``."""
+    facility = json.loads(FACILITY_PATH.read_text())
+    unknown = set(overrides) - set(facility)
+    if unknown:
+        raise KeyError(f"facility.json has no field(s) {sorted(unknown)}")
+    return {**facility, **overrides}
+
+
+def cost_sensitivity_facilities() -> list[dict]:
+    """The facility at each sensitivity curtailment cost in facility.json
+    ($100 and $400 per MWh); the base case is ``load_facility()``."""
+    costs = load_facility()[BENCH_ONLY]["curtail_cost_sensitivity_per_mwh"]
+    return [load_facility(curtail_cost_per_mwh=float(c)) for c in costs]
 
 
 def _schema(props: dict | None = None, required: list[str] | None = None) -> dict:
@@ -58,9 +78,9 @@ TOOL_SPECS: list[dict] = [
      "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
     {"name": "search_lessons", "description": "Search lessons the team approved from past months.",
      "input_schema": _schema({"query": {"type": "string"}}, ["query"])},
-    {"name": "get_profile", "description": "The facility's curtailable load, notice time, daily limit and cost settings.",
+    {"name": "get_profile", "description": "The facility's curtailable load, notice time, curtailment cost, transmission charges at stake per peak, and how many curtailment days it allows per month.",
      "input_schema": _schema()},
-    {"name": "get_curtail_cost", "description": "Cost of curtailing for a window today, and the transmission charges at stake if the window covers the month's 4CP.",
+    {"name": "get_curtail_cost", "description": "Cost of curtailing for a window today, the transmission charges at stake if the window covers the month's 4CP, and how many of this month's curtailment days are left.",
      "input_schema": _schema({"start_hour": _HOUR, "end_hour": _HOUR}, ["start_hour", "end_hour"])},
 ]
 TOOL_NAMES = [t["name"] for t in TOOL_SPECS]
@@ -77,11 +97,20 @@ class LogEntry:
 
 @dataclass
 class FakeTools:
-    """The bench's ``Toolbox`` for one scenario. Make a new one for each run."""
+    """The bench's ``Toolbox`` for one scenario. Make a new one for each run.
+
+    events_used_this_month: curtailment days already used this month, for the
+    monthly cap. Bench cases start at 0; a summer backtest passes its running count.
+    """
 
     scenario: dict
-    facility: dict = field(default_factory=lambda: json.loads(FACILITY_PATH.read_text()))
+    facility: dict = field(default_factory=load_facility)
+    events_used_this_month: int = 0
     log: list[LogEntry] = field(default_factory=list)
+
+    def __post_init__(self) -> None:
+        if self.events_used_this_month < 0:
+            raise ValueError("events_used_this_month cannot be negative")
 
     # ------------------------------------------------------------ Toolbox interface
 
@@ -203,21 +232,24 @@ class FakeTools:
         return {"query": query, "results": [], "note": "No approved lessons yet."}
 
     def _t_get_profile(self) -> dict:
-        return dict(self.facility)
+        return {k: v for k, v in self.facility.items() if k != BENCH_ONLY}
 
     def _t_get_curtail_cost(self, start_hour: int, end_hour: int) -> dict:
         if start_hour >= end_hour:
             raise ValueError("start_hour must be before end_hour")
         f = self.facility
         hours = end_hour - start_hour
+        cap, used = int(f["max_events_per_month"]), self.events_used_this_month
         return {
-            "status": f["status"],
             "window": {"start_hour": start_hour, "end_hour": end_hour},
             "hours": hours,
             "curtailed_mwh": f["curtailable_mw"] * hours,
             "curtail_cost_usd": round(f["curtailable_mw"] * hours * f["curtail_cost_per_mwh"], 2),
             "charges_at_stake_usd": f["charges_at_stake_per_peak_usd"],
-            "over_daily_limit": hours > f["max_curtail_hours_per_day"],
+            "max_events_per_month": cap,
+            "events_used_this_month": used,
+            "events_left_this_month": max(cap - used, 0),
+            "within_monthly_cap": used < cap,
         }
 
 

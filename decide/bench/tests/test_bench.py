@@ -7,7 +7,9 @@ from datetime import date
 import pandas as pd
 import pytest
 
-from decide.bench import TOOL_NAMES, TOOL_SPECS, FakeTools, grade_call, load_cases, load_scenario
+from decide.bench import (
+    TOOL_NAMES, TOOL_SPECS, FakeTools, cost_sensitivity_facilities, grade_call, load_cases, load_facility, load_scenario,
+)
 from decide.bench.scenario import SCENARIO_DIR, build_scenario, calibration, morning_features
 from sense.config import SenseConfig
 from sense.tests.synthetic import make_data
@@ -175,15 +177,77 @@ def test_intervals_and_similar_days_respect_their_arguments():
     assert all(d["day_type"] == out["today"]["day_type"] for d in out["days"])
 
 
-def test_facility_uses_the_agreed_profile_values():
+def test_facility_is_the_teams_agreed_profile():
     t = FakeTools(load_scenario("E01"))
     profile = t.call_data("get_profile")
-    assert profile["notice_hours"] == 2 and profile["charges_at_stake_per_peak_usd"] == 15000.0
-    assert profile["status"].startswith("PARTLY PLACEHOLDER")
+    assert {k: profile[k] for k in (
+        "curtailable_mw", "notice_hours", "charges_at_stake_per_peak_usd", "curtail_cost_per_mwh", "max_events_per_month",
+    )} == {
+        "curtailable_mw": 1.0, "notice_hours": 2, "charges_at_stake_per_peak_usd": 15000.0,
+        "curtail_cost_per_mwh": 200.0, "max_events_per_month": 3,
+    }
+    assert "bench" not in profile  # source and sensitivity settings are not for the agents
     cost = t.call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 18})
-    f = t.facility
-    assert cost["curtail_cost_usd"] == f["curtailable_mw"] * 3 * f["curtail_cost_per_mwh"]
+    assert cost["curtailed_mwh"] == 3.0 and cost["curtail_cost_usd"] == 600.0  # 1 MW x 3 h x $200
     assert cost["charges_at_stake_usd"] == 15000.0
+
+
+def test_monthly_cap_of_three_curtailment_days():
+    sc = load_scenario("E01")
+    fresh = FakeTools(sc).call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 18})
+    assert fresh["events_used_this_month"] == 0 and fresh["events_left_this_month"] == 3 and fresh["within_monthly_cap"]
+    last = FakeTools(sc, events_used_this_month=2).call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 18})
+    assert last["events_left_this_month"] == 1 and last["within_monthly_cap"]
+    full = FakeTools(sc, events_used_this_month=3).call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 18})
+    assert full["events_left_this_month"] == 0 and not full["within_monthly_cap"]
+    with pytest.raises(ValueError):
+        FakeTools(sc, events_used_this_month=-1)
+
+
+def test_cost_sensitivity_at_100_and_400_per_mwh():
+    sc = load_scenario("E01")
+    costs = [
+        FakeTools(sc, facility=f).call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 18})["curtail_cost_usd"]
+        for f in cost_sensitivity_facilities()
+    ]
+    assert costs == [300.0, 1200.0]
+    assert load_facility()["curtail_cost_per_mwh"] == 200.0  # overrides never touch the file
+    with pytest.raises(KeyError):
+        load_facility(curtail_cost=1.0)
+
+
+# Valid arguments for every tool, so each one runs in the meta test below.
+EVERY_TOOL = {
+    "get_intervals": {"days_back": 31},
+    "get_forecast": {},
+    "get_month_peak": {},
+    "get_risk_score": {},
+    "get_weather": {},
+    "find_similar_days": {"k": 20},
+    "get_past_calls": {"days_back": 400},
+    "search_docs": {"query": "4CP"},
+    "search_lessons": {"query": "4CP"},
+    "get_profile": {},
+    "get_curtail_cost": {"start_hour": 7, "end_hour": 19},
+}
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["case_id"])
+def test_fake_tools_never_return_meta(case):
+    # meta holds the real day, scan time and calibration summer: for grading only.
+    assert set(EVERY_TOOL) == set(TOOL_NAMES)
+    sc = load_scenario(case["case_id"])
+    tools = FakeTools(sc)
+    out = {name: tools.call(name, args) for name, args in EVERY_TOOL.items()}
+    assert all(e.ok for e in tools.log), [e.error for e in tools.log if not e.ok]
+    text = json.dumps(out) + "".join(out.values())
+    assert '"meta"' not in text and "builder_version" not in text and "built_from" not in text
+    assert sc["meta"]["day"] not in text and sc["meta"]["as_of"] not in text
+    leaks = [s for s in _strings([json.loads(v) for v in out.values()]) if YEAR_OR_DATE.search(s)]
+    assert leaks == [], f"date or year in a tool result: {leaks[:3]}"
+    # The tools never read meta at all: without it, every result is the same.
+    blind = FakeTools({k: v for k, v in sc.items() if k != "meta"})
+    assert {name: blind.call(name, args) for name, args in EVERY_TOOL.items()} == out
 
 
 def test_empty_tools_say_why():
