@@ -6,7 +6,12 @@ day's decision scan on data loaded once and returns the call plus the day's
 details. Step 3 is ``run_backtest``: it replays a list of days, gets each day's
 call from a policy (``baseline_policy`` by default), and scores scored days
 with ``learn.reconcile.classify`` against the month's official 4CP interval.
-Later steps add the monthly and summer totals.
+Step 4 enforces the facility's monthly cap in ``run_backtest``, for every
+policy: a curtail call made when ``MAX_CURTAIL_DAYS_PER_MONTH`` curtail days are
+already used this month becomes "stand_by". Step 5 (``learn.totals``) adds the
+monthly and summer totals. Step 6 adds leave-one-summer-out calibration as an
+opt-in (``calibrations=``, built by ``learn.calibration``); the default keeps
+scoring with the sd and bias in ``cfg``.
 
 Unscorable days: if the scan produced no RiskResult (missing data, or the risk
 model is not calibrated), the day gets ``scored=False`` and a reason. It has no
@@ -14,21 +19,33 @@ decision, it is left out of the hit / miss / false_alarm / correct_pass totals,
 and it is counted separately. Whether such operational failures should count as
 misses is a separate, open decision.
 
-Limitations of this first baseline backtest (``LIMITATIONS`` is written into
+Limitations of this baseline backtest (``LIMITATIONS`` is written into
 every run's output):
 - The facility's curtailment notice (assumed 2 hours) is NOT enforced. A window
   that starts less than 2 hours after the scan is scored as if the facility
   could act on it. Enforce this before calculating any simulated dollar savings.
+- The monthly cap (3 curtail days) IS enforced, counting curtail days in date
+  order. The running count includes only curtailments on the days supplied, so
+  it may underestimate the real monthly usage. Policies can react to
+  events_used, so decisions on partial inputs (such as the nine evaluation
+  cases) are hypothetical and may differ from a full-season run. Treat them as
+  hypothetical until a full-season run confirms them. ``cap_count_complete``
+  says, for each row, whether the count before it is complete.
+- Calibration: see ``CALIBRATION_NOTE``. Rows scored with cfg's sd and bias
+  (calibration_kind "config") are not leave-one-summer-out and are not
+  forward-time evaluations; 2023 days in a leave-one-summer-out run are a
+  retrospective check, not a forward-time test.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 
 import pandas as pd
 from pydantic import BaseModel, model_validator
 
+from learn.calibration import Calibration, scoring_calibration
 from learn.outcome import Convention, Decision
 from learn.reconcile import classify
 from schemas import RiskResult
@@ -39,10 +56,63 @@ from sense.schedule import scan_times
 from sense.snapshot import build_snapshot
 from sense.store import SenseData
 
+MAX_CURTAIL_DAYS_PER_MONTH = 3
+"""Facility assumption: at most this many curtail days per calendar month.
+A hard check in ``run_backtest``; one curtail day is one day, whatever its window."""
+
+CAP_COUNT_NOTE = (
+    "The running count includes only curtailments on the days supplied, so it may "
+    "underestimate the real monthly usage. Policies can react to events_used, so "
+    "decisions on partial inputs (such as the nine evaluation cases) are "
+    "hypothetical and may differ from a full-season run. Treat them as "
+    "hypothetical until a full-season run confirms them."
+)
+
+CALIBRATION_NOTE = (
+    "Calibration: by default (calibrations=None) every day is scored with the "
+    "forecast-error sd and bias in cfg (calibration_kind \"config\"). SenseConfig does "
+    "not record which data they came from. sense/README.md documents June 2025 "
+    "numbers (sd 2,471 MW, bias -496 MW); a cfg whose values equal them is a value "
+    "match, not verified provenance, but if they came from June 2025 they are later "
+    "than every 2023-2024 day. Config rows are not leave-one-summer-out and are not "
+    "forward-time evaluations, so config-mode results on 2023-2024 days are not "
+    "valid evidence for the final results. With a leave_one_summer_out_calibrations "
+    "mapping, 2024 days use 2023's calibration (a forward-time test) and 2023 days "
+    "use 2024's (a retrospective check: the calibration summer is later than the "
+    "day, so it is not a forward-time test). A cross-path test "
+    "(test_the_toolbox_matches_run_backtest_with_the_same_calibrations) lives in the "
+    "replay toolbox's tests: it checks that the toolbox and run_backtest give the same "
+    "risk record when given the same calibrations mapping, and it runs wherever both "
+    "are present."
+)
+
+HONESTY_NOTE = (
+    "Honesty test (learn.honesty): for the datasets it reports as proven, it shows "
+    "that a day's scan, and the cap history before it, read no row known after that "
+    "day's decision scan: poisoning every later row leaves every column of every row, "
+    "and the snapshot, unchanged. Weather forecasts count as known at issued_at plus "
+    "the publish allowance (weather_publish_lag_hours), so forecasts issued inside "
+    "the allowance window are poisoned too. label_independence_check shows the "
+    "decision does not depend on the official 4CP peak table, which only labels the "
+    "calls afterwards (only label and convention_sensitive may change). It proves "
+    "nothing for datasets reported as unproven or not read (load_15min is absent "
+    "from the backtest data), for any output column the poison did not reach, or for "
+    "decision logic outside the datasets poisoned: the policy code, cfg and its "
+    "thresholds, and the official peak table beyond the label-independence check. "
+    "It also does not prove the calibration mapping: the test builds the mapping once "
+    "from clean data and holds it fixed, and 2023 days are calibrated on 2024 rows, "
+    "which come after the scan (a retrospective check; see CALIBRATION_NOTE)."
+)
+
 LIMITATIONS: tuple[str, ...] = (
     "Facility notice (assumed 2 hours) is not enforced: a curtail window starting "
     "less than 2 hours after the scan is scored as feasible. It must be enforced "
     "before any simulated dollar savings are calculated.",
+    f"The monthly cap is enforced: at most {MAX_CURTAIL_DAYS_PER_MONTH} curtail days "
+    "per month; a later curtail call that month is replaced by stand_by "
+    "(cap_applied). " + CAP_COUNT_NOTE,
+    CALIBRATION_NOTE,
+    HONESTY_NOTE,
 )
 
 
@@ -76,7 +146,9 @@ class DayCall(BaseModel):
         return self
 
 
-def baseline_policy(result: RiskResult | None, unscored_reason: str | None = None) -> DayCall:
+def baseline_policy(
+    result: RiskResult | None, unscored_reason: str | None = None, events_used: int = 0
+) -> DayCall:
     """The baseline rule's call for one scan.
 
     - Baseline alert fires: "curtail" over the risk model's ``likely_window``.
@@ -85,6 +157,9 @@ def baseline_policy(result: RiskResult | None, unscored_reason: str | None = Non
       treated as "no_action".
 
     The 2-hour facility notice is not checked here; see ``LIMITATIONS``.
+    ``events_used`` (curtail days already used this month) is ignored: the
+    baseline does not react to the cap, and ``run_backtest`` applies the cap to
+    its call afterwards, as for every policy.
     """
     if result is None:
         if not unscored_reason:
@@ -113,6 +188,9 @@ class DayReplay(BaseModel):
     day: date
     as_of: datetime
     call: DayCall
+    calibration_kind: str  # "config", "forward" or "retrospective"
+    calibration_source: str
+    calibration_year: int | None = None
     peak_probability: float | None = None
     baseline_alert: bool | None = None
     forecast_peak_mw: float | None = None
@@ -140,6 +218,7 @@ def replay_day(
     data: SenseData,
     cfg: SenseConfig,
     decision_hour: int | None = None,
+    calibrations: Mapping[int, Calibration] | None = None,
 ) -> DayReplay:
     """Replay one day's decision scan on ``data`` (loaded once by the caller) and
     turn it into the baseline call.
@@ -149,7 +228,12 @@ def replay_day(
     ``as_of``, so nothing after the simulated "now" is used. If ``score`` raises
     NotScorableError or NotCalibratedError, the day is unscored and the error is
     the reason.
+
+    ``calibrations=None`` (the default) scores with ``cfg`` exactly as before
+    step 6 (calibration_kind "config"). A leave-one-summer-out mapping scores the
+    day with the checked calibration for its summer, measured on another summer.
     """
+    cal = scoring_calibration(day, cfg, calibrations)
     as_of = decision_time(day, cfg, decision_hour)
     snap = build_snapshot(as_of, data, cfg)
 
@@ -160,10 +244,13 @@ def replay_day(
         "forecast_peak_mw": None if forecast_peak is None else forecast_peak.forecast_load_mw,
         "forecast_peak_hour": None if forecast_peak is None else pd.Timestamp(forecast_peak.timestamp).hour,
         "month_to_date_peak_mw": snap.month_to_date_peak_mw,
+        "calibration_kind": cal.kind,
+        "calibration_year": cal.year,
+        "calibration_source": cal.source,
     }
 
     try:
-        result = score(snap, cfg)
+        result = score(snap, cal.cfg)  # cal.cfg is cfg itself when calibrations is None
     except (NotScorableError, NotCalibratedError) as exc:
         return DayReplay(call=baseline_policy(None, f"{type(exc).__name__}: {exc}"), **details)
 
@@ -178,10 +265,13 @@ def replay_day(
 
 # ---------------------------------------------------------------- step 3: run_backtest
 
-Policy = Callable[[RiskResult | None, str | None], DayCall]
+Policy = Callable[[RiskResult | None, str | None, int], DayCall]
 """Turns one decision scan's RiskResult (None if the scan could not score the
-day) and the reason it could not into the day's call. ``baseline_policy`` is
-one; an agent policy can be swapped in with the same signature."""
+day), the reason it could not, and ``events_used`` (curtail days already used
+this month by the days supplied, before this day) into the day's call.
+``run_backtest`` always passes all three, positionally. ``baseline_policy`` is
+one; an agent policy forwards ``events_used``, for example to
+``ReplayData.toolbox_at(ts, events_used_this_month=events_used)``."""
 
 BACKTEST_COLUMNS: list[str] = [
     "day",
@@ -198,6 +288,14 @@ BACKTEST_COLUMNS: list[str] = [
     "forecast_peak_mw",
     "forecast_peak_hour",
     "month_to_date_peak_mw",
+    "cap_applied",
+    "events_used_before",
+    "uncapped_window_start",
+    "uncapped_window_end",
+    "cap_count_complete",
+    "calibration_kind",
+    "calibration_year",
+    "calibration_source",
 ]
 
 
@@ -209,6 +307,7 @@ def run_backtest(
     decision_hour: int | None = None,
     convention: Convention = "end",
     policy: Policy = baseline_policy,
+    calibrations: Mapping[int, Calibration] | None = None,
 ) -> pd.DataFrame:
     """Replay ``days`` and score each day's call. One row per day, in the order given.
 
@@ -224,15 +323,54 @@ def run_backtest(
 
     ``peak_probability`` and ``baseline_alert`` are the risk score's, whatever the
     policy decided.
+
+    Monthly cap: days are replayed in date order (rows still come back in the
+    order given). Each policy call gets ``events_used``, the curtail days already
+    used in that month by the days supplied. After the policy returns, a scored
+    curtail call made when ``events_used`` has reached MAX_CURTAIL_DAYS_PER_MONTH
+    becomes "stand_by" with a "cap reached" reason, and is labelled as stand_by;
+    ``cap_applied`` is True and the blocked window is kept in
+    ``uncapped_window_start`` / ``uncapped_window_end``. Only a final curtail
+    call uses one of the month's days; stand_by, no_action and unscored days do
+    not, and the count starts again each month. The running count includes only
+    curtailments on the days supplied, so it may underestimate the real monthly
+    usage. Policies can react to events_used, so decisions on partial inputs
+    (such as the nine evaluation cases) are hypothetical and may differ from a
+    full-season run. Treat them as hypothetical until a full-season run
+    confirms them. ``cap_count_complete`` is True only when every earlier
+    in-season day of the row's month was supplied.
+
+    Calibration: ``calibrations=None`` (the default) scores every day with cfg's
+    sd and bias, exactly as before step 6; those rows have calibration_kind
+    "config". SenseConfig does not record which data they came from. Values that
+    equal the June 2025 numbers in sense/README.md are a value match, not verified
+    provenance; if they came from June 2025 they are later than every 2023-2024
+    day. Config-mode results on 2023-2024 days are not forward-time evaluations
+    and are not valid evidence for the final results. Pass the mapping from
+    ``learn.calibration.leave_one_summer_out_calibrations`` to score each summer
+    with the other summer's calibration ("forward" when that summer is earlier,
+    "retrospective" when it is later). Every day is checked against the mapping
+    before any replay; a 2025 day with a mapping is refused (the holdout run is a
+    separate, one-time step). The same mapping goes to every replay_day call.
     """
     days = list(days)
     peaks = _peaks_by_month(fourcp)
     _check_days(days, peaks, cfg)
+    if calibrations is not None:
+        for day in days:  # refuse a bad mapping before any replay
+            scoring_calibration(day, cfg, calibrations)
+    complete = _cap_count_complete(days, cfg)
 
-    rows = []
-    for day in days:
-        replay = replay_day(day, data, cfg, decision_hour)
-        call = _call_for(replay, policy)
+    used: dict[tuple[int, int], int] = {}
+    rows: dict[date, dict] = {}
+    for day in sorted(days):  # date order, so the running count is right for any input order
+        month = (day.year, day.month)
+        events_used = used.get(month, 0)
+        replay = replay_day(day, data, cfg, decision_hour, calibrations)
+        proposed = _call_for(replay, policy, events_used)
+        call, cap_applied = _apply_cap(proposed, events_used)
+        if call.scored and call.decision == "curtail":
+            used[month] = events_used + 1
         outcome = None
         if call.scored:
             outcome = classify(
@@ -242,25 +380,31 @@ def run_backtest(
                 peak_interval_published=peaks[(day.year, day.month)],
                 convention=convention,
             )
-        rows.append(
-            {
-                "day": day,
-                "as_of": replay.as_of,
-                "scored": call.scored,
-                "reason": call.reason,
-                "decision": call.decision,
-                "window_start": None if call.window is None else call.window.start_hour,
-                "window_end": None if call.window is None else call.window.end_hour,
-                "label": None if outcome is None else outcome.label,
-                "convention_sensitive": None if outcome is None else outcome.convention_sensitive,
-                "peak_probability": replay.peak_probability,
-                "baseline_alert": replay.baseline_alert,
-                "forecast_peak_mw": replay.forecast_peak_mw,
-                "forecast_peak_hour": replay.forecast_peak_hour,
-                "month_to_date_peak_mw": replay.month_to_date_peak_mw,
-            }
-        )
-    return pd.DataFrame(rows, columns=BACKTEST_COLUMNS)
+        rows[day] = {
+            "day": day,
+            "as_of": replay.as_of,
+            "scored": call.scored,
+            "reason": call.reason,
+            "decision": call.decision,
+            "window_start": None if call.window is None else call.window.start_hour,
+            "window_end": None if call.window is None else call.window.end_hour,
+            "label": None if outcome is None else outcome.label,
+            "convention_sensitive": None if outcome is None else outcome.convention_sensitive,
+            "peak_probability": replay.peak_probability,
+            "baseline_alert": replay.baseline_alert,
+            "forecast_peak_mw": replay.forecast_peak_mw,
+            "forecast_peak_hour": replay.forecast_peak_hour,
+            "month_to_date_peak_mw": replay.month_to_date_peak_mw,
+            "cap_applied": cap_applied,
+            "events_used_before": events_used,
+            "uncapped_window_start": proposed.window.start_hour if cap_applied else None,
+            "uncapped_window_end": proposed.window.end_hour if cap_applied else None,
+            "cap_count_complete": complete[day],
+            "calibration_kind": replay.calibration_kind,
+            "calibration_year": replay.calibration_year,
+            "calibration_source": replay.calibration_source,
+        }
+    return pd.DataFrame([rows[day] for day in days], columns=BACKTEST_COLUMNS)
 
 
 def _peaks_by_month(fourcp: pd.DataFrame) -> dict[tuple[int, int], datetime]:
@@ -288,13 +432,40 @@ def _check_days(days: list[date], peaks: dict[tuple[int, int], datetime], cfg: S
             raise ValueError(f"no official 4CP row for {day:%Y-%m}")
 
 
-def _call_for(replay: DayReplay, policy: Policy) -> DayCall:
+def _call_for(replay: DayReplay, policy: Policy, events_used: int) -> DayCall:
     """The policy's call for one replayed day. A policy cannot score a day the
     scan could not score."""
     reason = None if replay.result is not None else replay.call.reason
-    call = policy(replay.result, reason)
+    call = policy(replay.result, reason, events_used)
     if replay.result is None and call.scored:
         raise ValueError(
             f"policy returned a scored call for {replay.day}, which the scan could not score ({reason})"
         )
     return call
+
+
+def _apply_cap(call: DayCall, events_used: int) -> tuple[DayCall, bool]:
+    """The final call once the monthly cap is applied, and whether it was.
+    A capped call is stand_by with no window (DayCall allows a window only on
+    curtail); the caller keeps the blocked window for audit."""
+    if not (call.scored and call.decision == "curtail" and events_used >= MAX_CURTAIL_DAYS_PER_MONTH):
+        return call, False
+    reason = f"cap reached: {events_used} of {MAX_CURTAIL_DAYS_PER_MONTH} curtail days used this month"
+    return DayCall(scored=True, decision="stand_by", reason=reason), True
+
+
+def _cap_count_complete(days: list[date], cfg: SenseConfig) -> dict[date, bool]:
+    """For each day: True if every earlier in-season day of its month is in ``days``,
+    so the running cap count before it covers the whole month so far.
+
+    In-season days are the days ``scan_times`` gives scans for, the same check
+    ``_check_days`` uses. With ``cfg.season_months`` holding whole months, that is
+    every earlier calendar day of the month. The first in-season day of a month
+    has no earlier days, so it is always True (``all`` of nothing). An earlier day
+    whose scan could not be scored has no executable call and uses no ticket, but
+    it still counts as supplied."""
+    supplied = set(days)
+    return {
+        day: all(d in supplied for d in (day.replace(day=k) for k in range(1, day.day)) if scan_times(d, cfg))
+        for day in days
+    }

@@ -1,0 +1,95 @@
+{
+ "calibration": {
+  "2023": {
+   "bias_mw": -657.4341442622956,
+   "first_day": "2024-06-01",
+   "kind": "retrospective",
+   "last_day": "2024-09-30",
+   "n_days": 122,
+   "sd_mw": 1968.897975903431,
+   "summers": [
+    2024
+   ]
+  },
+  "2024": {
+   "bias_mw": -1123.2553459016399,
+   "first_day": "2023-06-01",
+   "kind": "forward",
+   "last_day": "2023-09-30",
+   "n_days": 122,
+   "sd_mw": 1638.4330965648421,
+   "summers": [
+    2023
+   ]
+  }
+ },
+ "calibration_kind_counts": {
+  "forward": 122,
+  "retrospective": 122
+ },
+ "cap_applied_days": 70,
+ "command": "python -m learn.run",
+ "convention": "end",
+ "convention_sensitive_days": 0,
+ "cost": "no API calls, $0",
+ "created_at": "2026-11-23T21:28:15+00:00",
+ "data_dir": "data/backtest",
+ "days": {
+  "count": 244,
+  "first": "2023-06-01",
+  "last": "2024-09-30"
+ },
+ "false_alarm_days": 23,
+ "files": {
+  "backtest.csv": "642ad9ecc967ffb7239f01d020914a5cf43eb07e0ff3407d53f29ae339eb6fb1",
+  "eval_cases.csv": "a84cdb418b9019ead5ef0da512193323bd9704aacb48284bf3c795158ace01b1",
+  "false_alarms.csv": "c1238900cceeb398657f10071a765088b1950d8bc623a7e534b5165950a61947",
+  "peak_outcomes.csv": "2486fecd96fb67ed1320e297607116963688d1db95bd2a129e1a08754d2a2f26",
+  "totals.csv": "8b3cc0a9739bb769eb1208257bb79bc002c881a04733f0459a79b08705c08a24"
+ },
+ "git": {
+  "commit": "5302c78ba6aaa6a52e5381ed2c23c252d7a871c3",
+  "dirty": false
+ },
+ "honesty": null,
+ "kind": "learn-backtest-run",
+ "limitations": [
+  "Facility notice (assumed 2 hours) is not enforced: a curtail window starting less than 2 hours after the scan is scored as feasible. It must be enforced before any simulated dollar savings are calculated.",
+  "The monthly cap is enforced: at most 3 curtail days per month; a later curtail call that month is replaced by stand_by (cap_applied). The running count includes only curtailments on the days supplied, so it may underestimate the real monthly usage. Policies can react to events_used, so decisions on partial inputs (such as the nine evaluation cases) are hypothetical and may differ from a full-season run. Treat them as hypothetical until a full-season run confirms them.",
+  "Calibration: by default (calibrations=None) every day is scored with the forecast-error sd and bias in cfg (calibration_kind \"config\"). SenseConfig does not record which data they came from. sense/README.md documents June 2025 numbers (sd 2,471 MW, bias -496 MW); a cfg whose values equal them is a value match, not verified provenance, but if they came from June 2025 they are later than every 2023-2024 day. Config rows are not leave-one-summer-out and are not forward-time evaluations, so config-mode results on 2023-2024 days are not valid evidence for the final results. With a leave_one_summer_out_calibrations mapping, 2024 days use 2023's calibration (a forward-time test) and 2023 days use 2024's (a retrospective check: the calibration summer is later than the day, so it is not a forward-time test). The cross-path test with PR #11's replay toolbox cannot be written until that code is on this branch.",
+  "Honesty test (learn.honesty): for the datasets it reports as proven, it shows that a day's scan, and the cap history before it, read no row known after that day's decision scan: poisoning every later row leaves every column of every row, and the snapshot, unchanged. Weather forecasts count as known at issued_at plus the publish allowance (weather_publish_lag_hours), so forecasts issued inside the allowance window are poisoned too. label_independence_check shows the decision does not depend on the official 4CP peak table, which only labels the calls afterwards (only label and convention_sensitive may change). It proves nothing for datasets reported as unproven or not read (load_15min is absent from the backtest data), for any output column the poison did not reach, or for decision logic outside the datasets poisoned: the policy code, cfg and its thresholds, and the official peak table beyond the label-independence check."
+ ],
+ "manifest": {
+  "file": "MANIFEST.csv",
+  "files_checked": 146,
+  "mismatches": 0
+ },
+ "max_curtail_days_per_month": 3,
+ "peak_outcomes": {
+  "capped": 6,
+  "curtail_wrong_window": 0,
+  "hit": 1,
+  "not_curtailed": 1,
+  "official_peaks_supplied": 8,
+  "unscored_peak": 0
+ },
+ "policy": "baseline_policy",
+ "rows": {
+  "scored": 244,
+  "total": 244,
+  "unscored": 0,
+  "unscored_by_reason": {}
+ },
+ "runtime_seconds": 109.3,
+ "schema": 1,
+ "status": "complete",
+ "summers": [
+  2023,
+  2024
+ ],
+ "versions": {
+  "pandas": "2.3.3",
+  "pydantic": "2.14.2",
+  "python": "3.12.16"
+ }
+}

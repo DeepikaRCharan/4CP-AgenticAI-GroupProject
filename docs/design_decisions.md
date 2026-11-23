@@ -75,11 +75,13 @@ Pydantic models in schemas/ fix the shape of the data passed between steps, so e
 | Load15Row | Sense stage, inside Snapshot (live mode only) | Risk score | interval\_start, actual\_load\_mw, published\_at |
 | DataFlag | Sense stage, inside Snapshot | Risk score, Skeptic | kind (missing, late, duplicate, invalid, stale, partial\_weather, no\_month\_peak, hourly\_only), dataset, interval\_start, detail |
 | RiskRecord | Risk score (code) | Trigger | timestamp, peak\_probability, likely\_window, top\_drivers (3), baseline\_alert |
-| Case | Trigger, then filled by the Analyst and Skeptic | Analyst, Skeptic, Delivery | case\_id, created\_at, risk\_record, call (optional), review (optional) |
+| Case | Trigger, then filled by the Analyst and Skeptic | Analyst, Skeptic, Delivery | case\_id, created\_at, operating\_day, risk\_record, call (optional), review (optional), final\_call (optional), delivered\_at (optional), em\_response (optional) |
 | TimeWindow | Shared | RiskRecord, Call | start\_hour, end\_hour |
 
 - **Call** (inside Case): decision, window, confidence, dollars\_at\_stake, evidence (claim + source).
 - **Review** (inside Case): verdict (approve / revise / downgrade), objections, round (0–2).
+- **final\_call** (inside Case): the call that actually went to the energy manager. A Skeptic downgrade is stored as final\_call.decision = "stand\_by".
+- **delivered\_at** (inside Case): when delivery sent the final call; empty if it was never sent. With several cases a day, the day's final call is the one with the latest delivered\_at before the peak.
 - **Validation:** timestamps carry a time zone and fall on the hour; load, wind and solar can't be negative; probabilities and confidence are 0–1.
 - **Time windows** use whole hours with an exclusive end: {16, 18} means 4–6 p.m. The bounds (7–19) come from the scan-window constants in schemas/window.py, which the Sense config also uses.
 - **Case** becomes the LangGraph state, so the Analyst and Skeptic read and write one shared object.
@@ -222,7 +224,7 @@ All work happens on branches and reaches main through pull requests; keys stay i
 - [ ] Risk threshold that wakes the agents
 - [ ] Facility type to simulate, its notice time and curtailment cost
 - [ ] Confirm LangGraph for orchestration; choose the database
-- [ ] Python version for the team (the first venv used 3.14)
+- [x] Python version for the team : Python 3.12 or newer
 - [ ] How revised calls are worded in alerts
 - [ ] Skeptic spec: detailed rules and output
 - [ ] Status of the PUCT review of the 4CP method

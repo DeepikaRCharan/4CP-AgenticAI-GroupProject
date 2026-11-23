@@ -3,6 +3,7 @@ days kept apart from the outcome labels. replay_day(): one day's decision scan
 on data loaded once. run_backtest(): replays a list of days and labels each
 scored call. All inputs are SYNTHETIC."""
 
+import csv
 from dataclasses import fields, replace
 from datetime import date, datetime
 
@@ -10,10 +11,19 @@ import pandas as pd
 import pytest
 
 import learn.backtest
-from learn.backtest import LIMITATIONS, DayCall, baseline_policy, replay_day, run_backtest
+from learn.backtest import (
+    CAP_COUNT_NOTE,
+    LIMITATIONS,
+    MAX_CURTAIL_DAYS_PER_MONTH,
+    DayCall,
+    _cap_count_complete,
+    baseline_policy,
+    replay_day,
+    run_backtest,
+)
 from schemas import RiskRecord, RiskResult
 from schemas.window import TimeWindow
-from sense.config import CT, SenseConfig
+from sense.config import CT, REPO_ROOT, SenseConfig
 from sense.fourcp import load_4cp
 from sense.schedule import run_scan, scan_times
 from sense.store import SenseData, dataset_path, save_frame
@@ -90,6 +100,8 @@ def test_scored_result_with_an_unscored_reason_is_refused():
     [
         {"scored": False, "decision": "no_action", "reason": "x"},  # unscored with a decision
         {"scored": False, "window": TimeWindow(start_hour=16, end_hour=18), "reason": "x"},
+        # unscored with a curtail: an unscored day can never carry a curtail decision
+        {"scored": False, "decision": "curtail", "window": TimeWindow(start_hour=16, end_hour=18), "reason": "x"},
         {"scored": False},  # unscored without a reason
         {"scored": True},  # scored without a decision
         {"scored": True, "decision": "curtail"},  # curtail without a window
@@ -231,9 +243,9 @@ def _force(decision: str, window: tuple[int, int] | None = None):
     """Stub policy: the same scored call on every day the scan could score;
     a day it could not score stays unscored."""
 
-    def policy(result, unscored_reason):
+    def policy(result, unscored_reason, events_used):
         if result is None:
-            return baseline_policy(None, unscored_reason)
+            return baseline_policy(None, unscored_reason, events_used)
         w = None if window is None else TimeWindow(start_hour=window[0], end_hour=window[1])
         return DayCall(scored=True, decision=decision, window=w)
 
@@ -299,9 +311,9 @@ def test_default_policy_is_the_baseline_rule_given_the_scans_risk_result(tmp_pat
     cfg = _cfg(tmp_path)
     received = []
 
-    def recording_baseline(result, unscored_reason):
+    def recording_baseline(result, unscored_reason, events_used):
         received.append(result)
-        return baseline_policy(result, unscored_reason)
+        return baseline_policy(result, unscored_reason, events_used)
 
     days = [OFF_PEAK_DAY, PEAK_DAY]
     default = run_backtest(july, _fourcp(), days, cfg)
@@ -314,7 +326,7 @@ def test_default_policy_is_the_baseline_rule_given_the_scans_risk_result(tmp_pat
 
 
 def test_policy_cannot_score_a_day_the_scan_could_not(tmp_path, july):
-    def always_no_action(result, unscored_reason):
+    def always_no_action(result, unscored_reason, events_used):
         return DayCall(scored=True, decision="no_action")
 
     with pytest.raises(ValueError, match="could not score"):
@@ -364,7 +376,194 @@ def test_one_row_per_day_in_order_with_the_agreed_columns(tmp_path, july):
         "day", "as_of", "scored", "reason", "decision", "window_start", "window_end",
         "label", "convention_sensitive", "peak_probability", "baseline_alert",
         "forecast_peak_mw", "forecast_peak_hour", "month_to_date_peak_mw",
+        "cap_applied", "events_used_before", "uncapped_window_start", "uncapped_window_end",
+        "cap_count_complete", "calibration_kind", "calibration_year", "calibration_source",
     ]
     assert len(df) == len(days)
     assert list(df["day"]) == days
     assert df["scored"].all()
+
+
+# ---------------------------------------------------------------- step 4: monthly cap
+
+CURTAIL = ("curtail", (16, 18))
+CAP_REASON = "cap reached: 3 of 3 curtail days used this month"
+
+
+def _by_day(calls: dict, default):
+    """Stub policy: a fixed (decision, window) per scan date, ``default`` otherwise;
+    a day the scan could not score stays unscored."""
+
+    def policy(result, unscored_reason, events_used):
+        if result is None:
+            return baseline_policy(None, unscored_reason, events_used)
+        decision, window = calls.get(result.record.timestamp.date(), default)
+        w = None if window is None else TimeWindow(start_hour=window[0], end_hour=window[1])
+        return DayCall(scored=True, decision=decision, window=w)
+
+    return policy
+
+
+def _without_forecast(data: SenseData, day: date) -> SenseData:
+    """SYNTHETIC gap: no load-forecast rows for ``day``, so its scan raises NotScorableError."""
+    lf = data.load_forecast
+    return replace(data, load_forecast=lf[lf["interval_start"].dt.date != day])
+
+
+@pytest.fixture(scope="module")
+def month_turn():
+    """SYNTHETIC data for 26 July - 4 August 2025."""
+    return make_data(date(2025, 7, 26), 10)
+
+
+def test_cap_text_is_stated_exactly():
+    assert MAX_CURTAIL_DAYS_PER_MONTH == 3
+    assert CAP_COUNT_NOTE == (
+        "The running count includes only curtailments on the days supplied, so it may "
+        "underestimate the real monthly usage. Policies can react to events_used, so "
+        "decisions on partial inputs (such as the nine evaluation cases) are hypothetical "
+        "and may differ from a full-season run. Treat them as hypothetical until a "
+        "full-season run confirms them."
+    )
+
+    def flat(s):  # docstrings wrap lines
+        return " ".join(s.split())
+
+    assert any(CAP_COUNT_NOTE in item for item in LIMITATIONS)
+    assert CAP_COUNT_NOTE in flat(learn.backtest.__doc__)
+    assert CAP_COUNT_NOTE in flat(run_backtest.__doc__)
+
+
+def test_a_five_curtail_days_in_a_month_give_three_curtails_then_two_stand_bys(tmp_path, july):
+    days = [date(2025, 7, d) for d in range(2, 7)]
+    df = run_backtest(july, _fourcp(), days, _cfg(tmp_path), policy=_force(*CURTAIL))
+    assert list(df["decision"]) == ["curtail"] * 3 + ["stand_by"] * 2
+    assert list(df["cap_applied"]) == [False] * 3 + [True] * 2
+    assert list(df["events_used_before"]) == [0, 1, 2, 3, 3]
+    capped, kept = df[df["cap_applied"]], df[~df["cap_applied"]]
+    assert capped["window_start"].isna().all() and capped["window_end"].isna().all()
+    assert list(capped["uncapped_window_start"]) == [16, 16]
+    assert list(capped["uncapped_window_end"]) == [18, 18]
+    assert list(capped["reason"]) == [CAP_REASON, CAP_REASON]
+    assert kept["uncapped_window_start"].isna().all() and kept["uncapped_window_end"].isna().all()
+    # Real classify(): a curtail on a non-peak day is a false alarm; stand_by is a correct pass.
+    assert list(df["label"]) == ["false_alarm"] * 3 + ["correct_pass"] * 2
+
+
+def test_b_the_count_starts_again_each_month(tmp_path, month_turn):
+    days = [date(2025, 7, d) for d in range(27, 32)] + [date(2025, 8, d) for d in range(1, 5)]
+    df = run_backtest(month_turn, _fourcp(), days, _cfg(tmp_path), policy=_force(*CURTAIL))
+    assert list(df["events_used_before"]) == [0, 1, 2, 3, 3, 0, 1, 2, 3]
+    assert list(df["decision"]) == ["curtail"] * 3 + ["stand_by"] * 2 + ["curtail"] * 3 + ["stand_by"]
+
+
+def test_c_stand_by_no_action_and_unscored_days_use_no_curtail_day(tmp_path, july):
+    gap = _without_forecast(july, date(2025, 7, 4))
+    calls = {date(2025, 7, 2): ("stand_by", None), date(2025, 7, 3): ("no_action", None)}
+    days = [date(2025, 7, d) for d in range(2, 9)]
+    df = run_backtest(gap, _fourcp(), days, _cfg(tmp_path), policy=_by_day(calls, default=CURTAIL))
+    assert list(df["scored"]) == [True, True, False, True, True, True, True]
+    assert list(df["decision"]) == ["stand_by", "no_action", None, "curtail", "curtail", "curtail", "stand_by"]
+    assert list(df["events_used_before"]) == [0, 0, 0, 0, 1, 2, 3]
+    assert list(df["cap_applied"]) == [False] * 6 + [True]
+
+
+def test_c2_an_unscored_day_is_supplied_but_uses_no_curtail_day(tmp_path, july):
+    """1-8 July with 4 July unscored: the count is complete on every row, and
+    4 July leaves the count where it was."""
+    gap = _without_forecast(july, date(2025, 7, 4))
+    calls = {date(2025, 7, 1): ("no_action", None)}
+    days = [date(2025, 7, d) for d in range(1, 9)]
+    df = run_backtest(gap, _fourcp(), days, _cfg(tmp_path), policy=_by_day(calls, default=CURTAIL)).set_index("day")
+    assert not df.loc[date(2025, 7, 4), "scored"]
+    assert df.loc[date(2025, 7, 1), "decision"] == "no_action"
+    assert df["cap_count_complete"].all()
+    assert df.loc[date(2025, 7, 5), "events_used_before"] == df.loc[date(2025, 7, 4), "events_used_before"]
+
+
+def test_d_unsorted_days_give_the_same_values_in_the_order_given(tmp_path, july):
+    cfg, policy = _cfg(tmp_path), _force(*CURTAIL)
+    in_order = [date(2025, 7, d) for d in range(2, 7)]
+    shuffled = [in_order[i] for i in (3, 0, 4, 2, 1)]
+    a = run_backtest(july, _fourcp(), in_order, cfg, policy=policy)
+    b = run_backtest(july, _fourcp(), shuffled, cfg, policy=policy)
+    assert list(b["day"]) == shuffled
+    pd.testing.assert_frame_equal(b.set_index("day").loc[in_order].reset_index(), a)
+
+
+def test_e_policy_receives_the_curtail_days_used_so_far_in_date_order(tmp_path, july):
+    seen = []
+    curtail = _force(*CURTAIL)
+
+    def recording(result, unscored_reason, events_used):
+        seen.append((result.record.timestamp.date(), events_used))
+        return curtail(result, unscored_reason, events_used)
+
+    days = [date(2025, 7, d) for d in (6, 2, 4, 3, 5)]
+    run_backtest(july, _fourcp(), days, _cfg(tmp_path), policy=recording)
+    assert seen == [(date(2025, 7, d), n) for d, n in zip(range(2, 7), [0, 1, 2, 3, 3])]
+
+
+@pytest.mark.parametrize(
+    "last_day, label",
+    [(PEAK_DAY, "miss"), (date(2025, 7, 13), "correct_pass")],
+    ids=["capped_peak_day_is_a_miss", "capped_off_peak_day_is_a_correct_pass"],
+)
+def test_f_a_capped_day_is_labelled_as_stand_by(tmp_path, july, last_day, label):
+    """Uncapped, a 16-18 curtail on PEAK_DAY is a hit (test_forced_call_gets_its_label)."""
+    earlier = [date(2025, 7, d) for d in (10, 11, 12)]
+    assert max(earlier) < last_day  # the three curtail days come first in date order
+    row = run_backtest(july, _fourcp(), earlier + [last_day], _cfg(tmp_path), policy=_force(*CURTAIL)).iloc[-1]
+    assert row["cap_applied"] and row["decision"] == "stand_by"
+    assert row["label"] == label
+
+
+def test_unscored_day_cannot_be_curtailed(tmp_path, july):
+    def always_curtail(result, unscored_reason, events_used):
+        return DayCall(scored=True, decision="curtail", window=TimeWindow(start_hour=16, end_hour=18))
+
+    gap = _without_forecast(july, OFF_PEAK_DAY)
+    with pytest.raises(ValueError, match="could not score"):
+        run_backtest(gap, _fourcp(), [OFF_PEAK_DAY], _cfg(tmp_path), policy=always_curtail)
+
+
+# ---------------------------------------------------------------- cap_count_complete
+
+
+def test_h_a_full_month_so_far_is_complete_on_every_row(tmp_path, july):
+    assert all(_cap_count_complete([date(2025, 7, d) for d in range(1, 32)], _cfg(tmp_path)).values())
+    df = run_backtest(july, _fourcp(), [date(2025, 7, d) for d in range(1, 6)], _cfg(tmp_path))
+    assert list(df["cap_count_complete"]) == [True] * 5
+
+
+def test_i_a_missing_early_day_makes_later_days_incomplete(tmp_path):
+    days = [date(2025, 7, d) for d in range(1, 11) if d != 4]
+    flags = _cap_count_complete(days, _cfg(tmp_path))
+    assert [flags[d] for d in days] == [True] * 3 + [False] * 6
+
+
+@pytest.mark.parametrize("day", [date(2025, 6, 1), date(2025, 7, 1), date(2025, 9, 1)])
+def test_j_the_first_day_of_a_month_is_complete_alone(tmp_path, day):
+    assert _cap_count_complete([day], _cfg(tmp_path)) == {day: True}
+
+
+def test_k_a_june_gap_does_not_affect_july(tmp_path):
+    june, july_days = [date(2025, 6, d) for d in (1, 2, 4)], [date(2025, 7, d) for d in (1, 2, 3)]
+    flags = _cap_count_complete(june + july_days, _cfg(tmp_path))
+    assert [flags[d] for d in june] == [True, True, False]
+    assert all(flags[d] for d in july_days)
+
+
+def test_l_unsorted_input_gives_the_same_flags(tmp_path):
+    days, cfg = [date(2025, 7, d) for d in (1, 2, 3, 5, 6)], _cfg(tmp_path)
+    assert _cap_count_complete(days[::-1], cfg) == _cap_count_complete(days, cfg)
+
+
+def test_m_the_nine_evaluation_days_alone_are_all_incomplete(tmp_path):
+    """No case is on the 1st and no case month has its earlier days supplied, so
+    every flag is False: cap decisions on these days alone are hypothetical."""
+    with (REPO_ROOT / "learn" / "eval_cases.csv").open(newline="") as f:
+        days = [date.fromisoformat(r["day"]) for r in csv.DictReader(f)]
+    flags = _cap_count_complete(days, _cfg(tmp_path))
+    assert len(flags) == 9 and not any(flags.values())
+    assert flags[date(2023, 6, 27)] is False
