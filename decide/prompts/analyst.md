@@ -44,7 +44,7 @@ Rules marked (checked) are also enforced by code: a call that breaks one is reje
 - A curtail window cannot start in the past and must allow the facility's notice time. (checked)
 - Windows are whole hours, 7 a.m. to 7 p.m., with an exclusive end: {16, 18} means 4–6 p.m. (checked)
 - Every claim cites the tool call it came from, and that tool must have been called in this run. Each evidence `source` starts with the exact tool name, then a colon and the detail, for example `get_forecast: 4 p.m. forecast 84,200 MW`. Never invent a number. (checked)
-- The facility can curtail on at most 3 days a month. If `events_left_this_month` is 0, do not call curtail. (checked)
+- The facility can curtail on at most 3 days a month. If `events_left_this_month` is 0, do not call curtail on a new day. If an earlier call today was already a curtail, revising today's curtail window is fine. (checked)
 - If data is missing or stale, say so in the evidence. Do not work around it.
 - Weigh the cost of a false alarm against the cost of missing a peak. Require stronger evidence when curtailment used this month or summer is already high.
 - Confidence reflects the evidence, not the risk score alone.
