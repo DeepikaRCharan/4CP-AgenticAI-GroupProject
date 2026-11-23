@@ -21,8 +21,9 @@ tools.tool_specs()                           # name, description, input_schema
 tools.call("get_risk_score", {})             # JSON text, as an agent sees it
 tools.call_data("get_risk_score")            # the same result as a dict
 
-context = tools.scan_context()               # ScanContext fields: notice_hours,
-                                             # curtailment_used, earlier_calls_today, data_flags
+context = tools.scan_context()               # ScanContext fields: notice_hours, curtailment_used,
+                                             # events_used_this_month, earlier_calls_today, data_flags,
+                                             # plus events_left_this_month (3 minus used) for the prompt
 tools.tool_calls()                           # [{name, input, ok}, ...]: the ToolCall log
 tools.called()                               # names that ran: check_draft's tools_called
 
@@ -60,13 +61,80 @@ published later is in it.
   a bench run, send `scan.label` ("D0 07:00"), `scan.month` and `scan.day_type`
   instead of a real `current_time` or risk-record timestamp, or the date leaks
   through the input even though the tools hide it.
-- **Scored with the other summer's forecast error.** 2023 cases use the sd and
-  bias measured on summer 2024 (1,969 MW, −657 MW), and 2024 cases use 2023's
-  (1,638 MW, −1,123 MW), so no case is scored with its own summer's numbers.
+- **Scored with the other summer's forecast error, never its own.** 2024 cases
+  use the sd and bias measured on summer 2023 (1,638 MW, −1,123 MW), a forward
+  test. 2023 cases use 2024's (1,969 MW, −657 MW): a retrospective check, since
+  2024 is later than the day being scored. This is the one place the bench uses
+  data from after the scan, and it is the same leave-one-summer-out plan as
+  `learn/calibration.py`.
 - **Similar days** are earlier in-season days as their own 07:00 scan saw them,
   with what happened next. A day's `official_4cp` is `true`/`false` only if ERCOT
   had published that summer's 4CP by the scan (it publishes in November);
   otherwise `"not published yet"`.
+
+## Replay any day (full-summer backtests)
+
+The nine scenario files cover only the eval cases. `ReplayData` builds the same
+kind of toolbox for **any** in-season day and **any** scan hour, on the fly, with
+the same guarantees: point-in-time, dates masked, no answers, and a forecast-error
+calibration that never uses the day's own summer.
+
+```python
+from datetime import date
+from decide.bench.replay import ReplayData
+
+replay = ReplayData.load()                       # data/backtest; ~80 s once (each day's 07:00 view)
+tools = replay.toolbox(date(2024, 8, 20), hour=9)   # a fresh Toolbox, ~0.3 s
+tools = replay.toolbox_at(result.record.timestamp)  # from a RiskResult (learn/backtest.py)
+```
+
+- **Calibration:** pooled over the other summers in the data, never the day's
+  own. 2024 days use 2023 (a forward test), and 2023 days use 2024 (a
+  retrospective check: 2024 is later). Pass `calibration_summers` to restrict
+  which summers may be used. A calibration passed in whose `summers` include the
+  day's own summer is refused.
+- **Same numbers as the backtest:** for an agent run next to a backtest row, give
+  `ReplayData` the same data, config and calibrations the backtest uses. Then the
+  agents' risk record has the row's `peak_probability` (tested against
+  `replay_day` and `run_backtest`), and the data is
+  loaded once, not twice:
+
+  ```python
+  from learn.backtest import run_backtest
+  from learn.calibration import leave_one_summer_out_calibrations
+  from sense.fourcp import load_4cp
+
+  cfg = SenseConfig()
+  data = SenseData.load(Path("data/backtest"))                      # loaded once
+  cals = leave_one_summer_out_calibrations(data, cfg)
+  rows = run_backtest(data, load_4cp(), days, cfg, calibrations=cals)
+  replay = ReplayData(data, cfg, calibrations=cals)                 # same data and numbers
+  ```
+
+  Without `calibrations=`, the toolbox computes its own leave-one-summer-out
+  calibration, but `run_backtest` scores with the sd and bias in `cfg`, so the
+  two can disagree.
+- **Holdout:** load both sets so 2025 scans see 2023–2024 as history, but never
+  calibrate on 2025:
+
+  ```python
+  replay = ReplayData.load(["data/backtest", "data/holdout"], calibration_summers=[2023, 2024])
+  ```
+
+- **Monthly cap:** pass the backtest's state so far,
+  `replay.toolbox(day, hour, events_used_this_month=n, earlier_calls_today=calls)`,
+  so `get_curtail_cost` shows how many of the 3 days are left and treats a new
+  window on a day that already curtailed as a revision. `curtailment_used`
+  (hours this month and summer) stays 0 in every replayed scan context: replay
+  doesn't count hours, only the days you pass in.
+- **Later scans** (e.g. 9 a.m. when the trigger fires): the forecast covers only
+  the hours still ahead, issued before the scan. Similar days are still compared
+  as their own 07:00 scan saw them.
+- **Check one scan by hand:**
+  `python -m decide.bench.replay --day 2024-08-20 --hour 9`
+
+On 2023–2024 every one of the 244 summer days builds at 07:00, with no date
+leaks, and replaying 2023-06-27 at 07:00 reproduces `scenarios/E01.json` exactly.
 
 ## The 11 tools
 
@@ -104,6 +172,15 @@ running count, so `get_curtail_cost` shows the days left:
 
 ```python
 tools = FakeTools(scenario, events_used_this_month=2)   # within_monthly_cap: True, 1 left
+```
+
+One curtail day is one event. A new window later the same day revises that
+day's call and does not use up another: pass the day's earlier calls, and with a
+curtail among them `get_curtail_cost` reports `revises_todays_curtail: true` and
+stays within the cap.
+
+```python
+tools = FakeTools(scenario, events_used_this_month=3, earlier_calls_today=[morning_call])
 ```
 
 Cost sensitivity: run the same cases with each facility from

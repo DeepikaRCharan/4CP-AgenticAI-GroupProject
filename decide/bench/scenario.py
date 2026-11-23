@@ -94,12 +94,15 @@ def morning_features(data: SenseData, days: list[date], cfg: SenseConfig, hour: 
     return df
 
 
-def calibration(features: pd.DataFrame, year: int) -> dict:
-    """sd and bias of ERCOT's morning peak forecast error over one summer."""
-    sel = features[pd.to_datetime(features["day"]).dt.year == year]
+def calibration(features: pd.DataFrame, years: int | list[int]) -> dict:
+    """sd and bias of ERCOT's morning peak forecast error over one summer, or
+    pooled over several. ``summer`` is set for one summer, ``summers`` always."""
+    pool = [years] if isinstance(years, int) else sorted(years)
+    sel = features[pd.to_datetime(features["day"]).dt.year.isin(pool)]
     if len(sel) < 2:
-        raise ValueError(f"not enough days to calibrate on {year}")
-    return {"summer": year, "sd_mw": float(sel["error_mw"].std(ddof=1)), "bias_mw": float(sel["error_mw"].mean()), "n_days": len(sel)}
+        raise ValueError(f"not enough days to calibrate on {pool}")
+    out = {"summers": pool, "sd_mw": float(sel["error_mw"].std(ddof=1)), "bias_mw": float(sel["error_mw"].mean()), "n_days": len(sel)}
+    return {"summer": pool[0], **out} if len(pool) == 1 else out
 
 
 # ---------------------------------------------------------------- build
