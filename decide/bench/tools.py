@@ -157,12 +157,15 @@ class FakeTools:
     def scan_context(self) -> dict[str, Any]:
         """The scan context, with the orchestrator's ScanContext fields:
         notice_hours (from facility.json), curtailment_used,
-        events_used_this_month, earlier_calls_today, data_flags."""
+        events_used_this_month, earlier_calls_today, data_flags; plus
+        events_left_this_month (the facility's cap minus the days used), which
+        the Analyst prompt reads."""
         ctx = self.scenario["context"]
         return {
             "notice_hours": int(self.facility["notice_hours"]),
             "curtailment_used": dict(ctx["curtailment_used"]),
             "events_used_this_month": self.events_used_this_month,
+            "events_left_this_month": self._events_left(),
             "earlier_calls_today": self._earlier_calls(),
             "data_flags": [dict(f) for f in ctx["data_flags"]],
         }
@@ -170,6 +173,9 @@ class FakeTools:
     def _earlier_calls(self) -> list[dict[str, Any]]:
         calls = self.scenario["context"]["earlier_calls_today"] if self.earlier_calls_today is None else self.earlier_calls_today
         return [c.model_dump(mode="json") if hasattr(c, "model_dump") else dict(c) for c in calls]
+
+    def _events_left(self) -> int:
+        return max(int(self.facility["max_events_per_month"]) - self.events_used_this_month, 0)
 
     def _curtailed_today(self) -> bool:
         return any(c.get("decision") == "curtail" for c in self._earlier_calls())
@@ -263,7 +269,7 @@ class FakeTools:
             "charges_at_stake_usd": f["charges_at_stake_per_peak_usd"],
             "max_events_per_month": cap,
             "events_used_this_month": used,
-            "events_left_this_month": max(cap - used, 0),
+            "events_left_this_month": self._events_left(),
             "revises_todays_curtail": revision,
             "within_monthly_cap": revision or used < cap,
         }

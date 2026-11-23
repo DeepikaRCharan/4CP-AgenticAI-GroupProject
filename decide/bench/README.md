@@ -22,7 +22,8 @@ tools.call("get_risk_score", {})             # JSON text, as an agent sees it
 tools.call_data("get_risk_score")            # the same result as a dict
 
 context = tools.scan_context()               # ScanContext fields: notice_hours, curtailment_used,
-                                             # events_used_this_month, earlier_calls_today, data_flags
+                                             # events_used_this_month, earlier_calls_today, data_flags,
+                                             # plus events_left_this_month (3 minus used) for the prompt
 tools.tool_calls()                           # [{name, input, ok}, ...]: the ToolCall log
 tools.called()                               # names that ran: check_draft's tools_called
 

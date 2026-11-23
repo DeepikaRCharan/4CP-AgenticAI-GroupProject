@@ -163,10 +163,22 @@ def test_every_call_is_logged_as_tool_calls_including_bad_ones():
 def test_scan_context_matches_the_orchestrators_fields():
     t = FakeTools(load_scenario("E01"))
     ctx = t.scan_context()
-    assert set(ctx) == {"notice_hours", "curtailment_used", "events_used_this_month", "earlier_calls_today", "data_flags"}
+    assert set(ctx) == {
+        "notice_hours", "curtailment_used", "events_used_this_month", "events_left_this_month",
+        "earlier_calls_today", "data_flags",
+    }
     assert ctx["notice_hours"] == t.facility["notice_hours"] == 2
     assert ctx["curtailment_used"] == {"month_hours": 0.0, "summer_hours": 0.0}
     assert ctx["events_used_this_month"] == 0 and ctx["earlier_calls_today"] == []
+    assert ctx["events_left_this_month"] == 3
+
+
+def test_events_left_in_the_scan_context_comes_from_events_used():
+    sc = load_scenario("E01")
+    for used, left in [(0, 3), (2, 1), (3, 0), (5, 0)]:
+        t = FakeTools(sc, events_used_this_month=used)
+        assert t.scan_context()["events_left_this_month"] == left
+        assert t.call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 18})["events_left_this_month"] == left
 
 
 def test_intervals_and_similar_days_respect_their_arguments():
