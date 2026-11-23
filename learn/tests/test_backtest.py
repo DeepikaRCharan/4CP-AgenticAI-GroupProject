@@ -4,6 +4,9 @@ on data loaded once. run_backtest(): replays a list of days and labels each
 scored call. All inputs are SYNTHETIC."""
 
 import csv
+import io
+import json
+import os
 from dataclasses import fields, replace
 from datetime import date, datetime
 
@@ -15,7 +18,9 @@ from learn.backtest import (
     CAP_COUNT_NOTE,
     LIMITATIONS,
     MAX_CURTAIL_DAYS_PER_MONTH,
+    NOTICE_HOURS,
     DayCall,
+    _apply_notice,
     _cap_count_complete,
     baseline_policy,
     replay_day,
@@ -123,8 +128,11 @@ def test_stand_by_is_a_valid_scored_call():
 
 
 def test_notice_limitation_is_stated():
-    assert any("2 hours" in item and "dollar" in item for item in LIMITATIONS)
-    assert "2 hours" in learn.backtest.__doc__
+    item = LIMITATIONS[0]
+    assert "2 hours" in item and "enforced" in item and "dollar" in item.lower()
+    assert not any("not enforced" in i.lower() for i in LIMITATIONS)
+    doc = learn.backtest.__doc__
+    assert "2 hours" in doc and "never edits a call" in doc and "not enforced" not in doc.lower()
 
 
 # ---------------------------------------------------------------- replay_day
@@ -376,6 +384,7 @@ def test_one_row_per_day_in_order_with_the_agreed_columns(tmp_path, july):
         "day", "as_of", "scored", "reason", "decision", "window_start", "window_end",
         "label", "convention_sensitive", "peak_probability", "baseline_alert",
         "forecast_peak_mw", "forecast_peak_hour", "month_to_date_peak_mw",
+        "notice_applied", "notice_window_start", "notice_window_end",
         "cap_applied", "events_used_before", "uncapped_window_start", "uncapped_window_end",
         "cap_count_complete", "calibration_kind", "calibration_year", "calibration_source",
     ]
@@ -567,3 +576,120 @@ def test_m_the_nine_evaluation_days_alone_are_all_incomplete(tmp_path):
     flags = _cap_count_complete(days, _cfg(tmp_path))
     assert len(flags) == 9 and not any(flags.values())
     assert flags[date(2023, 6, 27)] is False
+
+
+# ---------------------------------------------------------------- step 9a: facility notice
+
+
+def test_notice_a_window_starting_exactly_at_decision_plus_notice_is_allowed(tmp_path, july):
+    """07:00 decision + 2 h: a window starting at 09:00 is allowed."""
+    row = run_backtest(july, _fourcp(), [OFF_PEAK_DAY], _cfg(tmp_path), policy=_force("curtail", (9, 12))).iloc[0]
+    assert row["decision"] == "curtail" and not row["notice_applied"]
+    assert (row["window_start"], row["window_end"]) == (9, 12)
+    assert pd.isna(row["notice_window_start"]) and pd.isna(row["notice_window_end"])
+
+
+def test_notice_a_window_one_hour_earlier_is_blocked(tmp_path, july):
+    row = run_backtest(july, _fourcp(), [OFF_PEAK_DAY], _cfg(tmp_path), policy=_force("curtail", (8, 12))).iloc[0]
+    assert row["decision"] == "stand_by" and row["notice_applied"]
+    assert (row["notice_window_start"], row["notice_window_end"]) == (8, 12)
+    assert pd.isna(row["window_start"]) and pd.isna(row["window_end"])
+    assert row["reason"] == "notice: the facility needs 2 h notice, so a curtail window can start at 09:00 at the earliest, not 08:00"
+    assert row["label"] == "correct_pass"  # labelled as the stand_by it became
+    assert not row["cap_applied"]
+
+
+def test_notice_is_measured_from_the_decision_scan(tmp_path, july):
+    cfg = _cfg(tmp_path)
+    ok = run_backtest(july, _fourcp(), [OFF_PEAK_DAY], cfg, decision_hour=13, policy=_force("curtail", (15, 18))).iloc[0]
+    blocked = run_backtest(july, _fourcp(), [OFF_PEAK_DAY], cfg, decision_hour=13, policy=_force("curtail", (14, 18))).iloc[0]
+    assert ok["decision"] == "curtail" and not ok["notice_applied"]
+    assert blocked["decision"] == "stand_by" and blocked["notice_applied"]
+    assert "15:00 at the earliest, not 14:00" in blocked["reason"]
+
+
+def test_notice_uses_minutes_and_central_time():
+    """A 07:30 decision: 09:00 is 90 minutes ahead (blocked), 10:00 is 150 (allowed).
+    The same instant given in UTC gives the same answer."""
+    def curtail(start):
+        return DayCall(scored=True, decision="curtail", window=TimeWindow(start_hour=start, end_hour=start + 2))
+
+    for as_of in (pd.Timestamp("2025-07-10 07:30", tz=CT), pd.Timestamp("2025-07-10 12:30", tz="UTC")):
+        blocked, applied = _apply_notice(curtail(9), as_of)
+        assert applied and blocked.decision == "stand_by" and blocked.window is None
+        assert blocked.reason.endswith("can start at 09:30 at the earliest, not 09:00")
+        allowed, applied = _apply_notice(curtail(10), as_of)
+        assert not applied and allowed == curtail(10)  # returned unchanged, never edited
+    with pytest.raises(ValueError, match="time zone"):
+        _apply_notice(curtail(9), pd.Timestamp("2025-07-10 07:30"))
+
+
+def test_notice_leaves_non_curtail_and_unscored_calls_unchanged(tmp_path, july):
+    as_of = pd.Timestamp("2025-07-10 07:00", tz=CT)
+    for call in (DayCall(scored=True, decision="stand_by"), DayCall(scored=True, decision="no_action"),
+                 DayCall(scored=False, reason="NotScorableError: SYNTHETIC")):
+        assert _apply_notice(call, as_of) == (call, False)
+    gap = _without_forecast(july, OFF_PEAK_DAY)
+    row = run_backtest(gap, _fourcp(), [OFF_PEAK_DAY], _cfg(tmp_path), policy=_force("curtail", (8, 12))).iloc[0]
+    assert not row["scored"] and not row["notice_applied"] and pd.isna(row["notice_window_start"])
+
+
+def test_notice_a_blocked_call_does_not_use_a_cap_day(tmp_path, july):
+    calls = {date(2025, 7, 2): ("curtail", (8, 12))}  # blocked by the notice
+    days = [date(2025, 7, d) for d in range(2, 7)]
+    df = run_backtest(july, _fourcp(), days, _cfg(tmp_path), policy=_by_day(calls, default=CURTAIL))
+    assert list(df["notice_applied"]) == [True, False, False, False, False]
+    assert list(df["events_used_before"]) == [0, 0, 1, 2, 3]
+    assert list(df["decision"]) == ["stand_by", "curtail", "curtail", "curtail", "stand_by"]
+    assert list(df["cap_applied"]) == [False, False, False, False, True]
+
+
+def test_notice_replay_day_and_run_backtest_agree(tmp_path, july):
+    """At a 17:00 decision the baseline's window starts at 17:00, inside the notice."""
+    cfg = _cfg(tmp_path)
+    days = [date(2025, 7, 1), OFF_PEAK_DAY]
+    df = run_backtest(july, _fourcp(), days, cfg, decision_hour=17)
+    for day, (_, row) in zip(days, df.iterrows()):
+        replay = replay_day(day, july, cfg, decision_hour=17)
+        expected, applied = _apply_notice(replay.call, replay.as_of)
+        assert row["as_of"] == replay.as_of and row["peak_probability"] == replay.peak_probability
+        assert row["decision"] == expected.decision and row["notice_applied"] == applied
+        window = (None, None) if expected.window is None else (expected.window.start_hour, expected.window.end_hour)
+        assert (None if pd.isna(row["window_start"]) else row["window_start"],
+                None if pd.isna(row["window_end"]) else row["window_end"]) == window
+    assert df["notice_applied"].any()  # 1 July: no month peak yet, so the baseline curtails at 17:00
+
+
+FACILITY = REPO_ROOT / "decide" / "bench" / "facility.json"
+
+
+@pytest.mark.skipif(not FACILITY.is_file(), reason="decide/bench/facility.json is not on this branch")
+def test_the_bench_facility_profile_matches_the_backtest_constants():
+    profile = json.loads(FACILITY.read_text())
+    assert profile["notice_hours"] == NOTICE_HOURS
+    assert profile["max_events_per_month"] == MAX_CURTAIL_DAYS_PER_MONTH
+
+
+COMMITTED_BASELINE = REPO_ROOT / "learn" / "runs" / "baseline-2023-2024" / "backtest.csv"
+NOTICE_COLUMNS = ["notice_applied", "notice_window_start", "notice_window_end"]
+
+
+@pytest.mark.skipif(os.environ.get("RUN_SLOW_TESTS") != "1", reason="real-data baseline comparison; set RUN_SLOW_TESTS=1")
+def test_the_committed_2023_2024_baseline_is_unchanged_except_the_notice_columns():
+    """Every committed baseline row and column, except the three notice columns
+    (so this stays valid after a rerun with them is committed). At the 07:00
+    decision every baseline window starts at 13:00 or later, so no row is blocked."""
+    from learn.calibration import leave_one_summer_out_calibrations
+    from learn.run import _csv, season_days
+    from sense.fourcp import load_4cp
+    from sense.store import SenseData
+
+    data = SenseData.load(REPO_ROOT / "data" / "backtest")
+    cfg = SenseConfig()
+    cals = leave_one_summer_out_calibrations(data, cfg)
+    new = run_backtest(data, load_4cp(), season_days([2023, 2024], cfg), cfg, calibrations=cals)
+    assert not new["notice_applied"].any()
+    fresh = pd.read_csv(io.BytesIO(_csv(new))).drop(columns=NOTICE_COLUMNS)
+    committed = pd.read_csv(COMMITTED_BASELINE)
+    committed = committed.drop(columns=[c for c in NOTICE_COLUMNS if c in committed.columns])
+    pd.testing.assert_frame_equal(fresh, committed)

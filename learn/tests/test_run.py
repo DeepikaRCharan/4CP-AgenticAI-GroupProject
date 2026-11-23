@@ -201,6 +201,8 @@ def test_g_each_peak_status_in_precedence_order(cfg):
         no_action(date(2023, 6, 20)),                                              # not_curtailed
         _row(date(2023, 7, 15), "stand_by", cap_applied=True, uncapped=(12, 14)),  # capped, would not hit
         _row(date(2023, 8, 18), "stand_by"),                                       # not_curtailed (policy's own stand_by)
+        {**_row(date(2023, 9, 4), "stand_by"), "notice_applied": True,
+         "notice_window_start": 16, "notice_window_end": 18},                      # notice_blocked, would hit
         curtail(date(2023, 8, 2)),                                                 # false alarm: never a peak row
     ]
     df = _df(rows)
@@ -212,6 +214,8 @@ def test_g_each_peak_status_in_precedence_order(cfg):
     assert out.loc[date(2024, 9, 4), "status"] == "curtail_wrong_window"
     assert out.loc[date(2023, 6, 20), "status"] == "not_curtailed"
     assert out.loc[date(2023, 8, 18), "status"] == "not_curtailed"
+    assert out.loc[date(2023, 9, 4), "status"] == "notice_blocked"
+    assert out.loc[date(2023, 9, 4), "blocked_window_would_hit"] == True  # noqa: E712
     assert date(2023, 8, 2) not in out.index
     assert set(out["status"]) <= set(PEAK_STATUSES)
     totals = summarize(df, _fourcp_totals((2023, 2024)), cfg)
@@ -604,3 +608,20 @@ def test_n_the_misses_section_lists_only_misses(cfg):
     assert all(s in misses for s in ("unscored_peak", "capped", "curtail_wrong_window"))
     table = report.split("MISSES")[0]
     assert "2024-06" in table and "hit" in table
+
+
+def test_a_notice_blocked_peak_is_counted_reported_and_listed_as_a_miss(data, cals, cfg, tmp_path, cases_file):
+    from learn.tests.test_backtest import _force
+
+    res = run_full_backtest(data, _fourcp_season(), [PEAK_2023, PEAK_2024], cfg, cals, tmp_path / "run",
+                            policy=_force("curtail", (8, 12)), eval_cases_path=cases_file, log=lambda s: None)
+    peaks = res.peaks.set_index("day")
+    assert set(peaks["status"]) == {"notice_blocked"}
+    assert (peaks["notice_window_start"] == 8).all() and (peaks["blocked_window_would_hit"] == False).all()  # noqa: E712
+    assert res.run_json["peak_outcomes"]["notice_blocked"] == 2
+    assert res.run_json["notice_applied_days"] == 2 and res.run_json["cap_applied_days"] == 0
+    assert sum(res.run_json["peak_outcomes"][s] for s in PEAK_STATUSES) == res.run_json["peak_outcomes"]["official_peaks_supplied"]
+    misses = res.report.split("MISSES")[1].split("EVALUATION CASES")[0]
+    assert "notice_blocked" in misses and "notice blocked window 8-12, which would not have hit" in misses
+    assert "notice-blocked days: 2" in res.report
+    assert list(pd.read_csv(res.out_dir / "peak_outcomes.csv").columns) == PEAK_COLUMNS

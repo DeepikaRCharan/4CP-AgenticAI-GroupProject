@@ -62,13 +62,14 @@ DEFAULT_SUMMERS = (2023, 2024)
 EVAL_CASES = REPO_ROOT / "learn" / "eval_cases.csv"
 COST = "no API calls, $0"
 
-PEAK_STATUSES = ("hit", "unscored_peak", "capped", "curtail_wrong_window", "not_curtailed")
+PEAK_STATUSES = ("hit", "unscored_peak", "notice_blocked", "capped", "curtail_wrong_window", "not_curtailed")
 """One status per official peak day supplied, in this precedence. All but "hit" are misses."""
 MISS_STATUSES = PEAK_STATUSES[1:]
 
 PEAK_COLUMNS = [
     "day", "status", "decision", "window_start", "window_end", "label", "convention_sensitive",
     "peak_probability", "baseline_alert", "forecast_peak_mw", "forecast_peak_hour", "month_to_date_peak_mw",
+    "notice_applied", "notice_window_start", "notice_window_end",
     "cap_applied", "uncapped_window_start", "uncapped_window_end", "blocked_window_would_hit",
     "calibration_source", "reason",
 ]
@@ -173,6 +174,8 @@ def peak_status(rec: Mapping) -> str:
         return "hit"
     if not _true(rec["scored"]):
         return "unscored_peak"
+    if _true(rec["notice_applied"]):
+        return "notice_blocked"
     if _true(rec["cap_applied"]):
         return "capped"
     if rec["decision"] == "curtail":
@@ -184,8 +187,8 @@ def peak_status(rec: Mapping) -> str:
 
 def peak_outcomes(df: pd.DataFrame, fourcp: pd.DataFrame, cfg: SenseConfig, convention: Convention) -> pd.DataFrame:
     """One row per official peak day among the days in ``df``, with its single status.
-    A capped peak also says whether the blocked window would have covered the peak
-    (learn.reconcile.classify, same convention)."""
+    A notice-blocked or capped peak also says whether the blocked window would have
+    covered the peak (learn.reconcile.classify, same convention)."""
     if df.empty:
         return pd.DataFrame(columns=PEAK_COLUMNS)
     years = sorted({d.year for d in df["day"]})
@@ -198,8 +201,10 @@ def peak_outcomes(df: pd.DataFrame, fourcp: pd.DataFrame, cfg: SenseConfig, conv
             continue
         status = peak_status(rec)
         would_hit = None
-        if status == "capped" and not _missing(rec["uncapped_window_start"]):
-            blocked = TimeWindow(start_hour=int(rec["uncapped_window_start"]), end_hour=int(rec["uncapped_window_end"]))
+        cols = {"notice_blocked": ("notice_window_start", "notice_window_end"),
+                "capped": ("uncapped_window_start", "uncapped_window_end")}.get(status)
+        if cols and not _missing(rec[cols[0]]):
+            blocked = TimeWindow(start_hour=int(rec[cols[0]]), end_hour=int(rec[cols[1]]))
             would_hit = classify("curtail", blocked, day, published[(day.year, day.month)], convention).label == "hit"
         rows.append({**{c: rec.get(c) for c in PEAK_COLUMNS if c in rec}, "day": day, "status": status,
                      "blocked_window_would_hit": would_hit})
@@ -576,6 +581,7 @@ def run_full_backtest(
             },
             "peak_outcomes": {"official_peaks_supplied": len(peaks), **{s: int(counts.get(s, 0)) for s in PEAK_STATUSES}},
             "false_alarm_days": len(alarms),
+            "notice_applied_days": int((bt["notice_applied"] == True).sum()),  # noqa: E712
             "cap_applied_days": int(bt["cap_applied"].astype(bool).sum()),
             "convention_sensitive_days": int((bt["convention_sensitive"] == True).sum()),  # noqa: E712
             "honesty": honesty,
@@ -632,6 +638,9 @@ def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFr
         window = "-" if _missing(r["window_start"]) else f"{int(r['window_start'])}-{int(r['window_end'])}"
         p = "-" if _missing(r["peak_probability"]) else f"{r['peak_probability']:.2f}"
         extra = ""
+        if r["status"] == "notice_blocked" and not _missing(r["notice_window_start"]):
+            would = "have hit" if r["blocked_window_would_hit"] else "not have hit"
+            extra = f"; notice blocked window {int(r['notice_window_start'])}-{int(r['notice_window_end'])}, which would {would}"
         if r["status"] == "capped" and not _missing(r["uncapped_window_start"]):
             would = "have hit" if r["blocked_window_would_hit"] else "not have hit"
             extra = f"; blocked window {int(r['uncapped_window_start'])}-{int(r['uncapped_window_end'])} would {would}"
@@ -648,7 +657,8 @@ def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFr
             f"agree {agree:<4} {r['label'] or ''} {r['note']}".rstrip()
         )
     n_sens = int((bt["convention_sensitive"] == True).sum())  # noqa: E712
-    lines += ["", f"convention-sensitive days: {n_sens}", ""]
+    n_notice = int((bt["notice_applied"] == True).sum())  # noqa: E712
+    lines += ["", f"notice-blocked days: {n_notice}", f"convention-sensitive days: {n_sens}", ""]
     return "\n".join(lines)
 
 
