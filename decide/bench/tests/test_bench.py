@@ -11,6 +11,7 @@ from decide.bench import (
     TOOL_NAMES, TOOL_SPECS, FakeTools, cost_sensitivity_facilities, grade_call, load_cases, load_facility, load_scenario,
 )
 from decide.bench.scenario import SCENARIO_DIR, build_scenario, calibration, morning_features
+from learn.run import eval_cases
 from sense.config import SenseConfig
 from sense.tests.synthetic import make_data
 
@@ -343,10 +344,8 @@ def test_a_no_action_case_agrees_with_no_action_or_stand_by():
 
 def test_grade_call_agrees_exactly_when_the_baseline_runner_does():
     """The agents and the baseline must be graded alike: for every eval case and
-    every decision and window, grade_call's agrees equals learn/run.py's agree.
-    Runs once learn/run.py (#14) is in."""
-    run = pytest.importorskip("learn.run", reason="needs learn/run.py from #14")
-    calls = [("no_action", None), ("stand_by", None)] + [
+    every decision and window, grade_call's agrees equals learn/run.py's agree."""
+    calls =[("no_action", None), ("stand_by", None)] + [
         ("curtail", (s, e)) for s in range(7, 19) for e in range(s + 1, 20)
     ]
     for decision, window in calls:
@@ -356,7 +355,7 @@ def test_grade_call_agrees_exactly_when_the_baseline_runner_does():
              "label": None}
             for c in CASES
         ]
-        baseline = run.eval_cases(pd.DataFrame(rows)).set_index("case_id")["agree"]
+        baseline = eval_cases(pd.DataFrame(rows)).set_index("case_id")["agree"]
         win = {"start_hour": 15, "end_hour": 18} if window is None else {"start_hour": window[0], "end_hour": window[1]}
         for c in CASES:
             assert grade_call(_call(decision=decision, window=win), c)["agrees"] == baseline[c["case_id"]], (

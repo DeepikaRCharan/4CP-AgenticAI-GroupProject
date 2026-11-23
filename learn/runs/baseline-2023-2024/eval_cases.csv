@@ -1,0 +1,10 @@
+case_id,day,type,expected_decision,decision,window_start,window_end,required_hours,window_ok,agree,label,note
+E01,2023-06-27,peak,curtail,stand_by,,,"16, 17",False,False,miss,
+E02,2023-07-31,peak,curtail,stand_by,,,"16, 17",False,False,miss,
+E03,2024-08-20,peak,curtail,stand_by,,,"16, 17",False,False,miss,
+E04,2024-06-30,peak,curtail,no_action,,,17,False,False,miss,
+E05,2023-06-05,quiet,no_action,no_action,,,,,True,correct_pass,
+E06,2024-09-08,quiet,no_action,no_action,,,,,True,correct_pass,
+E07,2024-06-27,near_miss,no_action,stand_by,,,,,True,correct_pass,stand_by accepted on a no_action case
+E08,2024-09-19,near_miss,no_action,stand_by,,,,,True,correct_pass,stand_by accepted on a no_action case
+E09,2024-07-02,near_miss,no_action,curtail,14.0,18.0,,,False,false_alarm,
