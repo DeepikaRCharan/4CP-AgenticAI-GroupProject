@@ -83,6 +83,21 @@ CALIBRATION_NOTE = (
     "replay toolbox cannot be written until that code is on this branch."
 )
 
+HONESTY_NOTE = (
+    "Honesty test (learn.honesty): for the datasets it reports as proven, it shows "
+    "that a day's scan, and the cap history before it, read no row known after that "
+    "day's decision scan: poisoning every later row leaves every column of every row, "
+    "and the snapshot, unchanged. Weather forecasts count as known at issued_at plus "
+    "the publish allowance (weather_publish_lag_hours), so forecasts issued inside "
+    "the allowance window are poisoned too. label_independence_check shows the "
+    "decision does not depend on the official 4CP peak table, which only labels the "
+    "calls afterwards (only label and convention_sensitive may change). It proves "
+    "nothing for datasets reported as unproven or not read (load_15min is absent "
+    "from the backtest data), for any output column the poison did not reach, or for "
+    "decision logic outside the datasets poisoned: the policy code, cfg and its "
+    "thresholds, and the official peak table beyond the label-independence check."
+)
+
 LIMITATIONS: tuple[str, ...] = (
     "Facility notice (assumed 2 hours) is not enforced: a curtail window starting "
     "less than 2 hours after the scan is scored as feasible. It must be enforced "
@@ -91,6 +106,7 @@ LIMITATIONS: tuple[str, ...] = (
     "per month; a later curtail call that month is replaced by stand_by "
     "(cap_applied). " + CAP_COUNT_NOTE,
     CALIBRATION_NOTE,
+    HONESTY_NOTE,
 )
 
 
