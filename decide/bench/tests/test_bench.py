@@ -212,6 +212,46 @@ def test_cost_sensitivity_at_100_and_400_per_mwh():
         load_facility(curtail_cost=1.0)
 
 
+# Valid arguments for every tool, so each one runs in the meta test below.
+EVERY_TOOL = {
+    "get_intervals": {"days_back": 31},
+    "get_forecast": {},
+    "get_month_peak": {},
+    "get_risk_score": {},
+    "get_weather": {},
+    "find_similar_days": {"k": 20},
+    "get_past_calls": {"days_back": 400},
+    "search_docs": {"query": "4CP"},
+    "search_lessons": {"query": "4CP"},
+    "get_profile": {},
+    "get_curtail_cost": {"start_hour": 7, "end_hour": 19},
+}
+
+
+@pytest.mark.parametrize("case", CASES, ids=lambda c: c["case_id"])
+def test_fake_tools_never_return_meta(case):
+    # meta holds the real day, scan time and calibration summer: for grading only.
+    assert set(EVERY_TOOL) == set(TOOL_NAMES)
+    sc = load_scenario(case["case_id"])
+    tools = FakeTools(sc)
+    out = {name: tools.call(name, args) for name, args in EVERY_TOOL.items()}
+    assert all(e.ok for e in tools.log), [e.error for e in tools.log if not e.ok]
+    text = json.dumps(out) + "".join(out.values())
+    assert '"meta"' not in text and "builder_version" not in text and "built_from" not in text
+    assert sc["meta"]["day"] not in text and sc["meta"]["as_of"] not in text
+    leaks = [s for s in _strings([json.loads(v) for v in out.values()]) if YEAR_OR_DATE.search(s)]
+    assert leaks == [], f"date or year in a tool result: {leaks[:3]}"
+    # The tools never read meta at all: without it, every result is the same.
+    blind = FakeTools({k: v for k, v in sc.items() if k != "meta"})
+    assert {name: blind.call(name, args) for name, args in EVERY_TOOL.items()} == out
+
+
+def test_empty_tools_say_why():
+    t = FakeTools(load_scenario("E01"))
+    assert t.call_data("search_docs", {"query": "4CP"})["note"].startswith("Knowledge base not built")
+    assert t.call_data("get_past_calls")["calls"] == []
+
+
 # ---------------------------------------------------------------- grading
 
 
