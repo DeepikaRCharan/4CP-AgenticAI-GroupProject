@@ -4,12 +4,14 @@ import json
 import re
 from dataclasses import replace
 from datetime import date
+from types import MappingProxyType
 
 import pandas as pd
 import pytest
 
 from decide.bench.replay import ReplayData, combine
-from sense.config import CT
+from learn.backtest import replay_day
+from sense.config import CT, SenseConfig
 from sense.tests.synthetic import make_data
 
 YEAR_OR_DATE = re.compile(r"\b(?:19|20)\d{2}\b|\d{4}-\d{2}-\d{2}|\d{1,2}/\d{1,2}/\d{2,4}")
@@ -34,6 +36,31 @@ def _two_summers():
     data = combine(make_data(date(2024, 7, 1), 12), make_data(date(2025, 7, 1), 12))
     bump = data.actual_load["interval_start"].dt.day * 137 % 900
     return replace(data, actual_load=data.actual_load.assign(actual_load_mw=data.actual_load["actual_load_mw"] + bump))
+
+
+def _bumped(start: date, step: int, mod: int):
+    """SYNTHETIC: 12 days from ``start``, each day's actual load bumped by a different amount."""
+    d = make_data(start, 12)
+    bump = d.actual_load["interval_start"].dt.day * step % mod
+    return replace(d, actual_load=d.actual_load.assign(actual_load_mw=d.actual_load["actual_load_mw"] + bump))
+
+
+def _scored_with(cfg: SenseConfig, calib) -> SenseConfig:
+    """cfg with a calibration's forecast error, the way the backtest scores a day."""
+    return replace(cfg, forecast_error_sd_mw=calib["sd_mw"], forecast_error_bias_mw=calib["bias_mw"])
+
+
+def _agents_view_and_backtests(tools, rec) -> tuple[dict, dict, dict]:
+    """The risk record as the agents see it (scenario risk_record, get_risk_score)
+    and as the backtest's RiskRecord has it, in the same rounded shape."""
+    want = {
+        "peak_probability": round(rec.peak_probability, 4),
+        "likely_window": rec.likely_window.model_dump(),
+        "top_drivers": rec.top_drivers,
+        "baseline_alert": rec.baseline_alert,
+    }
+    tool = tools.call_data("get_risk_score", {})
+    return tools.scenario["risk_record"], {k: tool[k] for k in want}, want
 
 
 @pytest.fixture(scope="module")
@@ -75,9 +102,66 @@ def test_calibration_summers_keep_a_holdout_out_of_calibration():
 
 
 def test_fixed_calibrations_are_used_as_given():
-    fixed = {"summers": [2023], "sd_mw": 1500.0, "bias_mw": -100.0, "n_days": 0}  # SYNTHETIC
-    rd = ReplayData(_two_summers(), calibrations={2025: fixed})
-    assert rd.toolbox(date(2025, 7, 5)).scenario["tools"]["get_risk_score"]["forecast_error_sd_mw"] == 1500.0
+    # SYNTHETIC. A read-only mapping, like learn.calibration.Calibration in #14.
+    fixed = MappingProxyType({"summers": (2023,), "sd_mw": 1500.0, "bias_mw": -100.0, "n_days": 10})
+    data = _two_summers()
+    rd = ReplayData(data, calibrations={2025: fixed})
+    tools = rd.toolbox(date(2025, 7, 5))
+    assert tools.scenario["tools"]["get_risk_score"]["forecast_error_sd_mw"] == 1500.0
+    # The backtest scoring the day with the same calibration gets the same record.
+    rec = replay_day(date(2025, 7, 5), data, _scored_with(rd.cfg, fixed)).result.record
+    scenario, tool, backtest = _agents_view_and_backtests(tools, rec)
+    assert scenario == tool == backtest
+
+
+def test_a_calibration_from_the_days_own_summer_is_refused():
+    own = {"summers": [2024, 2025], "sd_mw": 1500.0, "bias_mw": 0.0, "n_days": 20}  # SYNTHETIC
+    rd = ReplayData(_two_summers(), days=[date(2025, 7, 5)], calibrations={2025: own})
+    with pytest.raises(ValueError, match="measured on 2025 itself"):
+        rd.toolbox(date(2025, 7, 5))
+
+
+def test_the_toolbox_scores_every_day_like_the_backtest(replay):
+    """The agents and the backtest row must see the same peak_probability. Given
+    the same calibration, every replayed day's risk record is the RiskResult that
+    learn/backtest.py's replay_day scores."""
+    for day in replay.days:
+        out = replay_day(day, replay.data, _scored_with(replay.cfg, replay.calibration_for(day.year)))
+        assert out.result is not None, f"{day}: {out.call.reason}"
+        tools = replay.toolbox_at(out.result.record.timestamp)
+        assert tools.scenario["meta"]["day"] == day.isoformat()
+        scenario, tool, backtest = _agents_view_and_backtests(tools, out.result.record)
+        assert scenario == tool == backtest, day
+
+
+def test_the_toolbox_matches_run_backtest_with_the_same_calibrations(tmp_path):
+    """With one leave-one-summer-out mapping, each backtest row's peak_probability
+    is the agents'. Runs once learn/calibration.py (#14) is in. SYNTHETIC July 2023
+    and July 2024: a calibration run refuses 2025 rows."""
+    calibration = pytest.importorskip("learn.calibration", reason="needs learn/calibration.py from #14")
+    from learn.backtest import run_backtest
+
+    data = combine(_bumped(date(2023, 7, 1), 137, 900), _bumped(date(2024, 7, 1), 251, 700))
+    cfg = SenseConfig(data_dir=tmp_path / "data")
+    cals = calibration.leave_one_summer_out_calibrations(data, cfg)
+    replay = ReplayData(data, cfg, calibrations=cals)
+    fourcp = pd.DataFrame(  # SYNTHETIC official 4CP table in load_4cp()'s shape: July 10, 17:00
+        {
+            "year": [2023, 2024],
+            "month": [7, 7],
+            "interval_time_published": [pd.Timestamp(f"{y}-07-10 17:00", tz=CT) for y in (2023, 2024)],
+            "interval_convention": ["unconfirmed (start or end of interval)"] * 2,
+            "demand_mw": [80_000.0] * 2,
+            "source_doc_id": ["synthetic"] * 2,
+            "source_published_at": ["2025-11-24T08:38:19-06:00"] * 2,
+        }
+    )
+    rows = run_backtest(data, fourcp, replay.days, cfg, calibrations=cals)
+    assert set(rows["calibration_kind"]) == {"forward", "retrospective"}
+    assert rows["scored"].all()
+    for row in rows.itertuples():
+        risk = replay.toolbox(row.day).call_data("get_risk_score", {})
+        assert risk["peak_probability"] == round(row.peak_probability, 4), row.day
 
 
 def test_toolbox_at_reads_a_scan_timestamp(replay):
@@ -107,6 +191,27 @@ def test_toolbox_carries_the_months_curtailment_days(replay):
     at = replay.toolbox_at(pd.Timestamp("2025-07-10 12:00", tz=CT), events_used_this_month=3, earlier_calls_today=[morning])
     assert at.scan_context()["events_used_this_month"] == 3
     assert at.call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 19})["within_monthly_cap"]  # a revision
+
+
+@pytest.mark.parametrize(
+    "build",
+    [
+        lambda r, **state: r.toolbox(date(2025, 7, 10), 12, **state),
+        lambda r, **state: r.toolbox_at(pd.Timestamp("2025-07-10 12:00", tz=CT), **state),
+    ],
+    ids=["toolbox", "toolbox_at"],
+)
+def test_both_builders_pass_the_months_state_to_the_tools(replay, build):
+    fresh = build(replay).scan_context()
+    assert (fresh["events_used_this_month"], fresh["events_left_this_month"], fresh["earlier_calls_today"]) == (0, 3, [])
+
+    morning = {"decision": "curtail", "window": {"start_hour": 15, "end_hour": 18}}
+    tools = build(replay, events_used_this_month=2, earlier_calls_today=[morning])
+    ctx = tools.scan_context()
+    assert ctx["events_used_this_month"] == 2 and ctx["events_left_this_month"] == 1
+    assert ctx["earlier_calls_today"] == [morning]
+    cost = tools.call_data("get_curtail_cost", {"start_hour": 15, "end_hour": 19})
+    assert (cost["events_used_this_month"], cost["events_left_this_month"], cost["revises_todays_curtail"]) == (2, 1, True)
 
 
 def test_replayed_tools_never_return_meta(replay):
