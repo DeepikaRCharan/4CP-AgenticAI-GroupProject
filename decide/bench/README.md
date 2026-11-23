@@ -126,5 +126,4 @@ agents and the baseline are graded alike:
 
 `decision_correct` (the decision alone) and `window_covers_peak` (each reading
 separately) are kept for detail. A test checks that `agrees` matches
-`learn/run.py` for every case, decision and window; it runs once that file
-(#14) is in.
+`learn/run.py` for every case, decision and window.
