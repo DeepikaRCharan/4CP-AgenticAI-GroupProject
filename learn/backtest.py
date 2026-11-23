@@ -79,8 +79,11 @@ CALIBRATION_NOTE = (
     "valid evidence for the final results. With a leave_one_summer_out_calibrations "
     "mapping, 2024 days use 2023's calibration (a forward-time test) and 2023 days "
     "use 2024's (a retrospective check: the calibration summer is later than the "
-    "day, so it is not a forward-time test). The cross-path test with PR #11's "
-    "replay toolbox cannot be written until that code is on this branch."
+    "day, so it is not a forward-time test). A cross-path test "
+    "(test_the_toolbox_matches_run_backtest_with_the_same_calibrations) lives in the "
+    "replay toolbox's tests: it checks that the toolbox and run_backtest give the same "
+    "risk record when given the same calibrations mapping, and it runs wherever both "
+    "are present."
 )
 
 HONESTY_NOTE = (
@@ -95,7 +98,10 @@ HONESTY_NOTE = (
     "nothing for datasets reported as unproven or not read (load_15min is absent "
     "from the backtest data), for any output column the poison did not reach, or for "
     "decision logic outside the datasets poisoned: the policy code, cfg and its "
-    "thresholds, and the official peak table beyond the label-independence check."
+    "thresholds, and the official peak table beyond the label-independence check. "
+    "It also does not prove the calibration mapping: the test builds the mapping once "
+    "from clean data and holds it fixed, and 2023 days are calibrated on 2024 rows, "
+    "which come after the scan (a retrospective check; see CALIBRATION_NOTE)."
 )
 
 LIMITATIONS: tuple[str, ...] = (

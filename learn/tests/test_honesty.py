@@ -402,6 +402,14 @@ def test_the_honesty_limitation_is_stated():
         assert phrase in HONESTY_NOTE
 
 
+def test_both_notes_are_limitations_and_the_honesty_note_names_the_mapping():
+    from learn.backtest import CALIBRATION_NOTE
+
+    assert CALIBRATION_NOTE in LIMITATIONS and HONESTY_NOTE in LIMITATIONS
+    assert "does not prove the calibration mapping" in HONESTY_NOTE
+    assert "holds it fixed" in HONESTY_NOTE and "see CALIBRATION_NOTE" in HONESTY_NOTE
+
+
 # ---------------------------------------------------------------- real data
 
 

@@ -261,7 +261,8 @@ def test_the_calibration_limitation_is_stated():
         "if they came from June 2025 they are later than every 2023-2024 day",
         "not forward-time evaluations",
         "retrospective check",
-        "PR #11",
+        "replay toolbox's tests",
     ):
         assert phrase in CALIBRATION_NOTE
     assert "the only real calibration on record is June 2025" not in CALIBRATION_NOTE
+    assert "PR #" not in CALIBRATION_NOTE and "cannot be written" not in CALIBRATION_NOTE
