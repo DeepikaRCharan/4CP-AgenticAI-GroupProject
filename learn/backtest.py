@@ -8,8 +8,10 @@ call from a policy (``baseline_policy`` by default), and scores scored days
 with ``learn.reconcile.classify`` against the month's official 4CP interval.
 Step 4 enforces the facility's monthly cap in ``run_backtest``, for every
 policy: a curtail call made when ``MAX_CURTAIL_DAYS_PER_MONTH`` curtail days are
-already used this month becomes "stand_by". Later steps add the monthly and
-summer totals.
+already used this month becomes "stand_by". Step 5 (``learn.totals``) adds the
+monthly and summer totals. Step 6 adds leave-one-summer-out calibration as an
+opt-in (``calibrations=``, built by ``learn.calibration``); the default keeps
+scoring with the sd and bias in ``cfg``.
 
 Unscorable days: if the scan produced no RiskResult (missing data, or the risk
 model is not calibrated), the day gets ``scored=False`` and a reason. It has no
@@ -29,16 +31,21 @@ every run's output):
   cases) are hypothetical and may differ from a full-season run. Treat them as
   hypothetical until a full-season run confirms them. ``cap_count_complete``
   says, for each row, whether the count before it is complete.
+- Calibration: see ``CALIBRATION_NOTE``. Rows scored with cfg's sd and bias
+  (calibration_kind "config") are not leave-one-summer-out and are not
+  forward-time evaluations; 2023 days in a leave-one-summer-out run are a
+  retrospective check, not a forward-time test.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable, Iterable, Mapping
 from datetime import date, datetime
 
 import pandas as pd
 from pydantic import BaseModel, model_validator
 
+from learn.calibration import Calibration, scoring_calibration
 from learn.outcome import Convention, Decision
 from learn.reconcile import classify
 from schemas import RiskResult
@@ -61,6 +68,21 @@ CAP_COUNT_NOTE = (
     "hypothetical until a full-season run confirms them."
 )
 
+CALIBRATION_NOTE = (
+    "Calibration: by default (calibrations=None) every day is scored with the "
+    "forecast-error sd and bias in cfg (calibration_kind \"config\"). SenseConfig does "
+    "not record which data they came from. sense/README.md documents June 2025 "
+    "numbers (sd 2,471 MW, bias -496 MW); a cfg whose values equal them is a value "
+    "match, not verified provenance, but if they came from June 2025 they are later "
+    "than every 2023-2024 day. Config rows are not leave-one-summer-out and are not "
+    "forward-time evaluations, so config-mode results on 2023-2024 days are not "
+    "valid evidence for the final results. With a leave_one_summer_out_calibrations "
+    "mapping, 2024 days use 2023's calibration (a forward-time test) and 2023 days "
+    "use 2024's (a retrospective check: the calibration summer is later than the "
+    "day, so it is not a forward-time test). The cross-path test with PR #11's "
+    "replay toolbox cannot be written until that code is on this branch."
+)
+
 LIMITATIONS: tuple[str, ...] = (
     "Facility notice (assumed 2 hours) is not enforced: a curtail window starting "
     "less than 2 hours after the scan is scored as feasible. It must be enforced "
@@ -68,6 +90,7 @@ LIMITATIONS: tuple[str, ...] = (
     f"The monthly cap is enforced: at most {MAX_CURTAIL_DAYS_PER_MONTH} curtail days "
     "per month; a later curtail call that month is replaced by stand_by "
     "(cap_applied). " + CAP_COUNT_NOTE,
+    CALIBRATION_NOTE,
 )
 
 
@@ -143,6 +166,9 @@ class DayReplay(BaseModel):
     day: date
     as_of: datetime
     call: DayCall
+    calibration_kind: str  # "config", "forward" or "retrospective"
+    calibration_source: str
+    calibration_year: int | None = None
     peak_probability: float | None = None
     baseline_alert: bool | None = None
     forecast_peak_mw: float | None = None
@@ -170,6 +196,7 @@ def replay_day(
     data: SenseData,
     cfg: SenseConfig,
     decision_hour: int | None = None,
+    calibrations: Mapping[int, Calibration] | None = None,
 ) -> DayReplay:
     """Replay one day's decision scan on ``data`` (loaded once by the caller) and
     turn it into the baseline call.
@@ -179,7 +206,12 @@ def replay_day(
     ``as_of``, so nothing after the simulated "now" is used. If ``score`` raises
     NotScorableError or NotCalibratedError, the day is unscored and the error is
     the reason.
+
+    ``calibrations=None`` (the default) scores with ``cfg`` exactly as before
+    step 6 (calibration_kind "config"). A leave-one-summer-out mapping scores the
+    day with the checked calibration for its summer, measured on another summer.
     """
+    cal = scoring_calibration(day, cfg, calibrations)
     as_of = decision_time(day, cfg, decision_hour)
     snap = build_snapshot(as_of, data, cfg)
 
@@ -190,10 +222,13 @@ def replay_day(
         "forecast_peak_mw": None if forecast_peak is None else forecast_peak.forecast_load_mw,
         "forecast_peak_hour": None if forecast_peak is None else pd.Timestamp(forecast_peak.timestamp).hour,
         "month_to_date_peak_mw": snap.month_to_date_peak_mw,
+        "calibration_kind": cal.kind,
+        "calibration_year": cal.year,
+        "calibration_source": cal.source,
     }
 
     try:
-        result = score(snap, cfg)
+        result = score(snap, cal.cfg)  # cal.cfg is cfg itself when calibrations is None
     except (NotScorableError, NotCalibratedError) as exc:
         return DayReplay(call=baseline_policy(None, f"{type(exc).__name__}: {exc}"), **details)
 
@@ -236,6 +271,9 @@ BACKTEST_COLUMNS: list[str] = [
     "uncapped_window_start",
     "uncapped_window_end",
     "cap_count_complete",
+    "calibration_kind",
+    "calibration_year",
+    "calibration_source",
 ]
 
 
@@ -247,6 +285,7 @@ def run_backtest(
     decision_hour: int | None = None,
     convention: Convention = "end",
     policy: Policy = baseline_policy,
+    calibrations: Mapping[int, Calibration] | None = None,
 ) -> pd.DataFrame:
     """Replay ``days`` and score each day's call. One row per day, in the order given.
 
@@ -278,10 +317,26 @@ def run_backtest(
     full-season run. Treat them as hypothetical until a full-season run
     confirms them. ``cap_count_complete`` is True only when every earlier
     in-season day of the row's month was supplied.
+
+    Calibration: ``calibrations=None`` (the default) scores every day with cfg's
+    sd and bias, exactly as before step 6; those rows have calibration_kind
+    "config". SenseConfig does not record which data they came from. Values that
+    equal the June 2025 numbers in sense/README.md are a value match, not verified
+    provenance; if they came from June 2025 they are later than every 2023-2024
+    day. Config-mode results on 2023-2024 days are not forward-time evaluations
+    and are not valid evidence for the final results. Pass the mapping from
+    ``learn.calibration.leave_one_summer_out_calibrations`` to score each summer
+    with the other summer's calibration ("forward" when that summer is earlier,
+    "retrospective" when it is later). Every day is checked against the mapping
+    before any replay; a 2025 day with a mapping is refused (the holdout run is a
+    separate, one-time step). The same mapping goes to every replay_day call.
     """
     days = list(days)
     peaks = _peaks_by_month(fourcp)
     _check_days(days, peaks, cfg)
+    if calibrations is not None:
+        for day in days:  # refuse a bad mapping before any replay
+            scoring_calibration(day, cfg, calibrations)
     complete = _cap_count_complete(days, cfg)
 
     used: dict[tuple[int, int], int] = {}
@@ -289,7 +344,7 @@ def run_backtest(
     for day in sorted(days):  # date order, so the running count is right for any input order
         month = (day.year, day.month)
         events_used = used.get(month, 0)
-        replay = replay_day(day, data, cfg, decision_hour)
+        replay = replay_day(day, data, cfg, decision_hour, calibrations)
         proposed = _call_for(replay, policy, events_used)
         call, cap_applied = _apply_cap(proposed, events_used)
         if call.scored and call.decision == "curtail":
@@ -323,6 +378,9 @@ def run_backtest(
             "uncapped_window_start": proposed.window.start_hour if cap_applied else None,
             "uncapped_window_end": proposed.window.end_hour if cap_applied else None,
             "cap_count_complete": complete[day],
+            "calibration_kind": replay.calibration_kind,
+            "calibration_year": replay.calibration_year,
+            "calibration_source": replay.calibration_source,
         }
     return pd.DataFrame([rows[day] for day in days], columns=BACKTEST_COLUMNS)
 

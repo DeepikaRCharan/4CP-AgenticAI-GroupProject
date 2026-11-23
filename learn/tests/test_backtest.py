@@ -377,7 +377,7 @@ def test_one_row_per_day_in_order_with_the_agreed_columns(tmp_path, july):
         "label", "convention_sensitive", "peak_probability", "baseline_alert",
         "forecast_peak_mw", "forecast_peak_hour", "month_to_date_peak_mw",
         "cap_applied", "events_used_before", "uncapped_window_start", "uncapped_window_end",
-        "cap_count_complete",
+        "cap_count_complete", "calibration_kind", "calibration_year", "calibration_source",
     ]
     assert len(df) == len(days)
     assert list(df["day"]) == days
