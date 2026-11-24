@@ -10,7 +10,7 @@ import pytest
 from decide.bench import (
     TOOL_NAMES, TOOL_SPECS, FakeTools, cost_sensitivity_facilities, grade_call, load_cases, load_facility, load_scenario,
 )
-from decide.bench.scenario import SCENARIO_DIR, build_scenario, calibration, morning_features
+from decide.bench.scenario import SCENARIO_DIR, build_scenario, calibration, mask_text, morning_features
 from learn.run import eval_cases
 from sense.config import SenseConfig
 from sense.tests.synthetic import make_data
@@ -114,6 +114,23 @@ def test_builder_masks_and_cuts_at_the_scan():
     assert all(c["official_4cp"] == "not published yet" for c in sc["tools"]["similar_day_candidates"])
     assert sc["tools"]["get_month_peak"]["completed_days_this_month"] == 14
     assert "timestamp" not in sc["risk_record"]
+
+
+def test_dates_in_flag_details_are_masked():
+    """Sense's stale-forecast flag names the newest publish time; the agents must
+    get it relative to the operating day, never as a date."""
+    day = date(2023, 6, 27)
+    cases = {
+        "newest published 2023-06-27 01:30 CDT; older than 3 h": "newest published D0 01:30; older than 3 h",
+        "newest published 2023-06-26 23:55 CDT; older than 3 h": "newest published D-1 23:55; older than 3 h",
+        "issued 2023-06-27T06:55:00-05:00": "issued D0 06:55",
+        "issued 2023-06-27 12:00 UTC": "issued D0 07:00",
+        "posted 2023-06-25 and 2023-06-28": "posted D-2 and D+1",
+        "temperature forecast for 3 of 4 load centers": "temperature forecast for 3 of 4 load centers",
+    }
+    for text, masked in cases.items():
+        assert mask_text(text, day) == masked
+        assert not YEAR_OR_DATE.search(mask_text(text, day))
 
 
 def test_calibration_uses_only_the_named_summer():

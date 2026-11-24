@@ -56,7 +56,9 @@ published later is in it.
   return the scenario's `meta` block (real date and calibration).
 - **`risk_record`** is the scan's risk record without its timestamp, and
   **`context`** has the ScanContext fields; data flags are in `DataFlag` shape with
-  `interval_start` left empty (a flagged hour is given masked in `detail`).
+  `interval_start` left empty (a flagged hour is given masked in `detail`). Any
+  date in a flag's `detail` is masked too: Sense's stale-forecast flag says
+  "newest published D0 01:30", never the real date.
 - **Replay inputs must stay masked too.** When an agent's scan input is built for
   a bench run, send `scan.label` ("D0 07:00"), `scan.month` and `scan.day_type`
   instead of a real `current_time` or risk-record timestamp, or the date leaks

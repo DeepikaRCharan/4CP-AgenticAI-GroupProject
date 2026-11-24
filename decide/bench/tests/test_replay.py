@@ -223,6 +223,25 @@ def test_replayed_tools_never_return_meta(replay):
     assert {name: blind.call(name, args) for name, args in EVERY_TOOL.items()} == out
 
 
+def test_a_stale_forecast_flag_does_not_leak_the_date():
+    """SYNTHETIC: no load forecast published in the 5 hours before a 07:00 scan, so
+    Sense flags it stale and names the newest publish time. Neither the tools nor
+    the scan context may give that time as a date."""
+    from decide.bench.tests.test_bench import EVERY_TOOL
+
+    data = _two_summers()
+    scan = pd.Timestamp("2025-07-10 07:00", tz=CT)
+    published = pd.to_datetime(data.load_forecast["published_at"], utc=True).dt.tz_convert(CT)
+    recent = (published > scan - pd.Timedelta(hours=5)) & (published <= scan)
+    tools = ReplayData(replace(data, load_forecast=data.load_forecast[~recent])).toolbox(date(2025, 7, 10), 7)
+
+    stale = [f for f in tools.scan_context()["data_flags"] if f["kind"] == "stale"]
+    assert len(stale) == 1 and re.fullmatch(r"newest published D0 \d\d:\d\d; older than 3 h", stale[0]["detail"])
+    out = {name: tools.call(name, args) for name, args in EVERY_TOOL.items()}
+    assert "newest published D0" in out["get_risk_score"]
+    assert not [s for s in _strings({"context": tools.scan_context(), "tools": out}) if YEAR_OR_DATE.search(s)]
+
+
 def test_each_toolbox_has_its_own_call_log(replay):
     a, b = replay.toolbox(date(2025, 7, 10)), replay.toolbox(date(2025, 7, 10))
     a.call("get_forecast", {})
