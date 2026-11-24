@@ -13,6 +13,8 @@ monthly and summer totals. Step 6 adds leave-one-summer-out calibration as an
 opt-in (``calibrations=``, built by ``learn.calibration``); the default keeps
 scoring with the sd and bias in ``cfg``. Step 9a enforces the facility's
 notice (``NOTICE_HOURS``) as a hard check in ``run_backtest``, before the cap.
+Step 9b (``learn.scorecard``) prices the labelled calls in dollars; see
+``DOLLAR_NOTE``.
 
 Unscorable days: if the scan produced no RiskResult (missing data, or the risk
 model is not calibrated), the day gets ``scored=False`` and a reason. It has no
@@ -26,7 +28,7 @@ every run's output):
   hard check: a curtail call whose window starts less than 2 hours after the
   decision scan is replaced by stand_by (``notice_applied``) before the monthly
   cap, so it never uses a curtail day. The checker never edits a call, it only
-  blocks it. Dollar scoring is still not part of this run.
+  blocks it. Dollar scoring is included: see ``DOLLAR_NOTE``.
 - The monthly cap (3 curtail days) IS enforced, counting curtail days in date
   order. The running count includes only curtailments on the days supplied, so
   it may underestimate the real monthly usage. Policies can react to
@@ -114,11 +116,28 @@ HONESTY_NOTE = (
     "which come after the scan (a retrospective check; see CALIBRATION_NOTE)."
 )
 
+DOLLAR_NOTE = (
+    "Dollar scoring (learn.scorecard, scorecard.csv): net dollars = charges avoided minus the cost of "
+    "curtailing. Charges avoided are charges_at_stake_per_peak_usd for every hit; the cost is "
+    "curtailable_mw x hours x curtail_cost_per_mwh for every final curtail window (hits, false alarms "
+    "and wrong-window curtails). A miss, an unscored or unsupplied peak, stand_by, no_action and a "
+    "notice- or cap-blocked call are $0. Lost savings (charges_at_stake_per_peak_usd for every official "
+    "peak not hit) are reported beside net dollars and never subtracted. The numbers come from "
+    "decide/bench/facility.json, which learn.run reads and passes in; run.json records its sha256, the "
+    "values used and the sensitivity costs. The Blueprint's \"Miss one and they don't\" could be read as "
+    "one miss losing the whole year's savings; the scorecard reads the facility's per-peak figure "
+    "instead, so each covered peak saves its own share. Perfect foresight is the shortest whole-hour "
+    "window, starting at least NOTICE_HOURS after the peak day's first scan, that covers the peak under "
+    "both readings of ERCOT's time (the evaluation cases' conservative rule); regret is perfect "
+    "foresight minus this run."
+)
+
 LIMITATIONS: tuple[str, ...] = (
     f"Facility notice ({NOTICE_HOURS} hours, NOTICE_HOURS) is enforced as a hard check: "
     f"a curtail call whose window starts less than {NOTICE_HOURS} hours after the "
     "decision scan is replaced by stand_by (notice_applied) before the monthly cap, "
-    "so it never uses a curtail day. Dollar scoring is still not part of this run.",
+    "so it never uses a curtail day. Dollar scoring is included: see DOLLAR_NOTE.",
+    DOLLAR_NOTE,
     f"The monthly cap is enforced: at most {MAX_CURTAIL_DAYS_PER_MONTH} curtail days "
     "per month; a later curtail call that month is replaced by stand_by "
     "(cap_applied). " + CAP_COUNT_NOTE,

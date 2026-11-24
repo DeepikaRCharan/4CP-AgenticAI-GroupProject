@@ -16,6 +16,7 @@ import pytest
 import learn.backtest
 from learn.backtest import (
     CAP_COUNT_NOTE,
+    DOLLAR_NOTE,
     LIMITATIONS,
     MAX_CURTAIL_DAYS_PER_MONTH,
     NOTICE_HOURS,
@@ -129,10 +130,20 @@ def test_stand_by_is_a_valid_scored_call():
 
 def test_notice_limitation_is_stated():
     item = LIMITATIONS[0]
-    assert "2 hours" in item and "enforced" in item and "dollar" in item.lower()
-    assert not any("not enforced" in i.lower() for i in LIMITATIONS)
+    assert "2 hours" in item and "enforced" in item and "DOLLAR_NOTE" in item
+    assert not any("not enforced" in i.lower() or "not part of this run" in i for i in LIMITATIONS)
     doc = learn.backtest.__doc__
     assert "2 hours" in doc and "never edits a call" in doc and "not enforced" not in doc.lower()
+    assert "not part of this run" not in doc and "DOLLAR_NOTE" in doc
+
+
+def test_the_dollar_note_is_a_limitation_names_its_source_and_keeps_no_second_copy_of_the_numbers():
+    assert DOLLAR_NOTE in LIMITATIONS
+    for phrase in ("decide/bench/facility.json", "sha256", "never subtracted", "Miss one and they don't",
+                   "both readings", "regret"):
+        assert phrase in DOLLAR_NOTE, phrase
+    for number in ("15,000", "15000", "$200", "200/MWh"):
+        assert number not in DOLLAR_NOTE, number
 
 
 # ---------------------------------------------------------------- replay_day

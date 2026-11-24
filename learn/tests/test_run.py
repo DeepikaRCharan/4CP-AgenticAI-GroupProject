@@ -12,6 +12,7 @@ import pandas as pd
 import pytest
 
 import learn.run
+from decide.bench.tools import FACILITY_PATH, cost_sensitivity_facilities, load_facility
 from learn.backtest import BACKTEST_COLUMNS, LIMITATIONS, run_backtest
 from learn.calibration import Calibration, leave_one_summer_out_calibrations
 from learn.run import (
@@ -21,6 +22,7 @@ from learn.run import (
 from learn.tests.test_calibration import _bumped, _concat
 from learn.tests.test_totals import _df, _row, capped, curtail, hit, no_action, unscored
 from learn.tests.test_totals import _fourcp as _fourcp_totals
+from learn.scorecard import FACILITY_FIELDS, SCORECARD_ROWS, scorecard_columns
 from learn.totals import summarize
 from sense.config import CT, REPO_ROOT, SenseConfig
 from sense.store import SenseData, dataset_path, save_frame
@@ -132,6 +134,13 @@ def test_b_run_json_has_provenance_and_limitations_and_no_secrets(data, cals, cf
     assert set(meta["files"]) == set(OUTPUT_FILES)
     for name, sha in meta["files"].items():
         assert hashlib.sha256((res.out_dir / name).read_bytes()).hexdigest() == sha
+    dollars = meta["dollars"]
+    assert dollars["facility"] == {"file": "decide/bench/facility.json",
+                                   "sha256": hashlib.sha256(FACILITY_PATH.read_bytes()).hexdigest()}
+    facility = load_facility()
+    assert dollars["assumptions"] == {k: facility[k] for k in FACILITY_FIELDS}
+    assert dollars["sensitivity_cost_per_mwh"] == [f["curtail_cost_per_mwh"] for f in cost_sensitivity_facilities()] == [100.0, 400.0]
+    assert dollars["rules"] in meta["limitations"]
 
 
 def test_f_two_runs_give_identical_csv_files(data, cals, cfg, tmp_path, cases_file):
@@ -145,6 +154,40 @@ def test_month_by_month_replay_equals_one_run(data, cals, cfg, tmp_path, cases_f
     res = _run(data, cals, cfg, tmp_path / "run", cases_file)
     whole = run_backtest(data, _fourcp_season(), DAYS, cfg, calibrations=cals)
     pd.testing.assert_frame_equal(res.backtest, whole)
+
+
+def test_the_scorecard_is_written_reported_and_warns_on_a_partial_season(data, cals, cfg, tmp_path, cases_file):
+    res = _run(data, cals, cfg, tmp_path / "run", cases_file)
+    card = pd.read_csv(res.out_dir / "scorecard.csv")
+    assert list(card.columns) == scorecard_columns([100.0, 400.0])
+    assert list(card["row"].drop_duplicates()) == list(SCORECARD_ROWS)
+    assert list(card["period"].drop_duplicates()) == ["2023 summer", "2024 summer", "total"]
+    run = card[card["row"] == "run"].set_index("period")
+    summers = ["2023 summer", "2024 summer"]
+    assert (run.loc[summers, "peaks"] == 4).all() and run.loc["total", "peaks"] == 8
+    assert (run.loc[summers, "peaks_not_supplied"] == 3).all()
+    assert run.loc["total", "net_dollars"] == run.loc["2023 summer", "net_dollars"] + run.loc["2024 summer", "net_dollars"]
+    dollars = res.run_json["dollars"]
+    assert dollars["complete"] is False and len(dollars["warnings"]) == 3  # both summers and the total: 1-12 July only
+    assert all("not every in-season day was supplied" in w for w in dollars["warnings"])
+    assert len(dollars["scorecard"]) == len(card)
+    assert "DOLLARS" in res.report and "WARNING: 2023 summer" in res.report
+
+
+def test_a_facility_passed_in_needs_its_sensitivity_facilities_and_is_recorded_as_passed_in(
+    data, cals, cfg, tmp_path, cases_file
+):
+    facility = load_facility()
+    with pytest.raises(RunRefused, match="sensitivity"):
+        _run(data, cals, cfg, tmp_path / "a", cases_file, facility=facility)
+    assert not (tmp_path / "a").exists()
+    with pytest.raises(RunRefused, match="NOTICE_HOURS"):
+        _run(data, cals, cfg, tmp_path / "b", cases_file, facility={**facility, "notice_hours": 3},
+             sensitivity=cost_sensitivity_facilities())
+    assert not (tmp_path / "b").exists()
+    res = _run(data, cals, cfg, tmp_path / "c", cases_file, facility=facility, sensitivity=cost_sensitivity_facilities())
+    assert res.run_json["dollars"]["facility"]["sha256"] is None
+    assert "passed in" in res.run_json["dollars"]["facility"]["note"]
 
 
 # ---------------------------------------------------------------- (c), (d), (e) refusals

@@ -8,7 +8,9 @@ Every day is scored with the leave-one-summer-out calibration mapping
 cfg path is refused, and so is any 2025 day or any 2025 row in the data (the
 holdout run is a separate, one-time step). No network, no API calls, no keys, no
 environment variables. One folder per run: backtest.csv, totals.csv,
-peak_outcomes.csv, false_alarms.csv, eval_cases.csv and run.json (written last).
+scorecard.csv, peak_outcomes.csv, false_alarms.csv, eval_cases.csv and run.json
+(written last). The facility (decide/bench/facility.json) is read here and only
+here, and passed to learn.scorecard; run.json records its sha256.
 
 The folder is built in a sibling ``.<name>.writing`` and swapped in at the end: an
 earlier run is first renamed to ``.<name>.previous``, the new run renamed into
@@ -31,7 +33,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -39,10 +41,12 @@ from pathlib import Path
 import pandas as pd
 import pydantic
 
-from learn.backtest import LIMITATIONS, MAX_CURTAIL_DAYS_PER_MONTH, Policy, _peaks_by_month, baseline_policy, run_backtest
+from decide.bench.tools import FACILITY_PATH, cost_sensitivity_facilities, load_facility
+from learn.backtest import DOLLAR_NOTE, LIMITATIONS, MAX_CURTAIL_DAYS_PER_MONTH, Policy, _peaks_by_month, baseline_policy, run_backtest
 from learn.calibration import HOLDOUT_FIRST_YEAR, Calibration, check_calibration, leave_one_summer_out_calibrations, refuse_holdout_rows
 from learn.outcome import Convention
 from learn.reconcile import classify
+from learn.scorecard import FACILITY_FIELDS, check_facility, incomplete_warnings, perfect_foresight, scorecard
 from learn.totals import _missing, _peak_days, _true, summarize
 from schemas.window import TimeWindow
 from sense.config import REPO_ROOT, SenseConfig
@@ -52,7 +56,7 @@ from sense.store import SenseData
 
 RUN_KIND = "learn-backtest-run"
 SCHEMA = 1
-OUTPUT_FILES = ("backtest.csv", "totals.csv", "peak_outcomes.csv", "false_alarms.csv", "eval_cases.csv")
+OUTPUT_FILES = ("backtest.csv", "totals.csv", "scorecard.csv", "peak_outcomes.csv", "false_alarms.csv", "eval_cases.csv")
 RUN_JSON = "run.json"
 MARKER = "run.incomplete"
 KNOWN_FILES = (*OUTPUT_FILES, RUN_JSON, MARKER)
@@ -270,6 +274,42 @@ def eval_cases(df: pd.DataFrame, path: Path = EVAL_CASES) -> pd.DataFrame:
     return pd.DataFrame(rows, columns=EVAL_COLUMNS)
 
 
+# ---------------------------------------------------------------- dollars
+
+
+def facility_source(path: Path = FACILITY_PATH) -> dict:
+    """Where the facility came from: the file, repo-relative, and its sha256."""
+    return {"file": _display(path), "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()}
+
+
+def _plain(value):
+    """A JSON-ready scalar: None for a missing value, numpy scalars unwrapped."""
+    if _missing(value):
+        return None
+    return value.item() if hasattr(value, "item") else value
+
+
+def dollars_summary(card: pd.DataFrame, pf: pd.DataFrame, facility: Mapping, sensitivity: Sequence[Mapping],
+                    source: dict, warnings: list[str]) -> dict:
+    """run.json's "dollars" block: the facility's source and values, the rule, the
+    perfect-foresight windows, the scorecard rows and any incomplete-period warning."""
+    return {
+        "facility": source,
+        "assumptions": {k: facility[k] for k in FACILITY_FIELDS},
+        "sensitivity_cost_per_mwh": [alt["curtail_cost_per_mwh"] for alt in sensitivity],
+        "rules": DOLLAR_NOTE,
+        "perfect_foresight_windows": [
+            {"day": str(r["day"]),
+             "window": None if _missing(r["window_start"]) else f"{int(r['window_start'])}-{int(r['window_end'])}",
+             "hours": int(r["hours"])}
+            for r in pf.to_dict("records")
+        ],
+        "scorecard": [{k: _plain(v) for k, v in rec.items()} for rec in card.to_dict("records")],
+        "complete": not warnings,
+        "warnings": list(warnings),
+    }
+
+
 # ---------------------------------------------------------------- output folder
 
 
@@ -454,6 +494,7 @@ class RunResult:
     report: str
     install_state: str  # "installed" or "installed_cleanup_failed"
     previous_path: Path
+    scorecard: pd.DataFrame
 
 
 def _clean(text: str) -> str:
@@ -519,12 +560,31 @@ def run_full_backtest(
     data_dir=None,
     manifest: dict | None = None,
     log: Callable[[str], None] = print,
+    facility: Mapping | None = None,
+    sensitivity: Sequence[Mapping] | None = None,
 ) -> RunResult:
     """Replay ``days`` with the SAME leave-one-summer-out mapping, write one run
-    folder, swap it in, and return the tables and the terminal report."""
+    folder, swap it in, and return the tables and the terminal report.
+
+    ``facility=None`` (the default) reads decide/bench/facility.json and its cost
+    sensitivity facilities and records the file's sha256. A facility passed in
+    needs its ``sensitivity`` facilities too, and is recorded as passed in."""
     start = time.monotonic()
     days = sorted(days)
     summers = check_inputs(data, days, calibrations)
+    if facility is None:
+        if sensitivity is not None:
+            raise RunRefused("sensitivity facilities were passed without a facility")
+        facility, sensitivity, source = load_facility(), cost_sensitivity_facilities(), facility_source()
+    elif sensitivity is None:
+        raise RunRefused("a facility passed in needs its sensitivity facilities too")
+    else:
+        source = {"file": None, "sha256": None, "note": "passed in by the caller, not read from facility.json"}
+    try:
+        for f in (facility, *sensitivity):
+            check_facility(f)
+    except ValueError as exc:
+        raise RunRefused(f"facility refused: {exc}") from None
     out_abs = Path(os.path.abspath(out_dir))
     git = git_state([out_abs, _tmp_path(out_abs), _prev_path(out_abs)])  # before the temp folder exists
     folder = RunFolder(out_dir, overwrite)
@@ -534,6 +594,10 @@ def run_full_backtest(
         folder.write("backtest.csv", _csv(bt))
         totals = summarize(bt, fourcp, cfg)
         folder.write("totals.csv", _csv(totals))
+        card = scorecard(bt, fourcp, cfg, convention, facility, sensitivity)
+        folder.write("scorecard.csv", _csv(card))
+        warnings = incomplete_warnings(card)
+        dollars = dollars_summary(card, perfect_foresight(fourcp, summers, cfg), facility, sensitivity, source, warnings)
         peaks = peak_outcomes(bt, fourcp, cfg, convention)
         folder.write("peak_outcomes.csv", _csv(peaks))
         alarms = false_alarms(bt)
@@ -584,6 +648,7 @@ def run_full_backtest(
             "notice_applied_days": int((bt["notice_applied"] == True).sum()),  # noqa: E712
             "cap_applied_days": int(bt["cap_applied"].astype(bool).sum()),
             "convention_sensitive_days": int((bt["convention_sensitive"] == True).sum()),  # noqa: E712
+            "dollars": dollars,
             "honesty": honesty,
             "files": dict(sorted(folder.hashes.items())),
             "cost": COST,
@@ -600,14 +665,41 @@ def run_full_backtest(
         raise
     # ---- swap phase: a SwapError propagates unchanged (no fail(), no marker, nothing deleted)
     state = folder.install()
-    report = terminal_report(totals, peaks, alarms, cases, bt)
-    return RunResult(folder.out, bt, totals, peaks, alarms, cases, run_json, report, state, folder.prev)
+    report = terminal_report(totals, peaks, alarms, cases, bt, card, warnings)
+    return RunResult(folder.out, bt, totals, peaks, alarms, cases, run_json, report, state, folder.prev, card)
 
 
 # ---------------------------------------------------------------- terminal report
 
 
-def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFrame, cases: pd.DataFrame, bt: pd.DataFrame) -> str:
+def _usd(value) -> str:
+    return "" if _missing(value) else f"{value:,.0f}"
+
+
+def _count(value) -> str:
+    return "" if _missing(value) else str(int(value))
+
+
+def _dollar_lines(card: pd.DataFrame, warnings: Iterable[str]) -> list[str]:
+    alts = [c for c in card.columns if c.startswith("net_at_")]
+    head = (f"{'period':<13}{'row':<19}{'hits':>5}{'hours':>6}{'avoided':>10}{'cost':>9}{'net':>10}"
+            + "".join(f"{'@$' + c[len('net_at_'):]:>10}" for c in alts) + f"{'lost savings':>14}")
+    lines = ["", "DOLLARS (net = charges avoided - curtailment cost; lost savings are not subtracted)", "",
+             head, "-" * len(head)]
+    for _, r in card.iterrows():
+        lines.append(
+            f"{r['period']:<13}{r['row']:<19}{_count(r['hits']):>5}{_count(r['hours_curtailed']):>6}"
+            f"{_usd(r['charges_avoided']):>10}{_usd(r['curtail_cost']):>9}{_usd(r['net_dollars']):>10}"
+            + "".join(f"{_usd(r[c]):>10}" for c in alts) + f"{_usd(r['lost_savings']):>14}"
+        )
+        if r["row"] == "regret":
+            lines.append("")
+    lines += [f"WARNING: {w}" for w in warnings]
+    return lines
+
+
+def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFrame, cases: pd.DataFrame, bt: pd.DataFrame,
+                    card: pd.DataFrame | None = None, warnings: Iterable[str] = ()) -> str:
     lines = ["", "BASELINE BACKTEST (leave-one-summer-out calibration)", ""]
     status_by_month = {(d.year, d.month): s for d, s in zip(peaks["day"], peaks["status"])}
     alarm_months = Counter((d.year, d.month) for d in alarms["day"])
@@ -656,6 +748,8 @@ def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFr
             f"got {str(r['decision'] or '-'):<10} window {window:<6} hours {r['required_hours'] or '-':<7} "
             f"agree {agree:<4} {r['label'] or ''} {r['note']}".rstrip()
         )
+    if card is not None and not card.empty:
+        lines += _dollar_lines(card, warnings)
     n_sens = int((bt["convention_sensitive"] == True).sum())  # noqa: E712
     n_notice = int((bt["notice_applied"] == True).sum())  # noqa: E712
     lines += ["", f"notice-blocked days: {n_notice}", f"convention-sensitive days: {n_sens}", ""]
