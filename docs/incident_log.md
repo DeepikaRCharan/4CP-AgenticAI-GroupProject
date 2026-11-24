@@ -296,3 +296,59 @@ quoted below. They use labelled synthetic data, no network. Run on 2026-11-03:
 - **How we know it worked:** `test_inc104_future_data_injected`, and
   `test_changing_future_data_does_not_change_the_snapshot` repeats it at four
   times, including the first morning of the month and 18:59.
+
+## Learn stage (steps 8–9)
+
+Learn-stage entries use the IDs INC-L01 and up (discovered) and INC-L101 and up (induced) so they do not clash with the Sense numbers. The induced probes in INC-L101 to INC-L103 were run on 2026-11-24 (L101 and L102 as learn.run commands, L103 as a short Python script), with output written outside the repo; each refusal happens before the 2.5-minute calibration.
+
+### Discovered
+
+#### INC-L01 · 14 step 8 tests failed because the test data was one summer short
+- **What we did:** Ran the new `learn/tests/test_run.py` for the first time.
+- **What we expected:** All tests pass.
+- **What happened:** 14 tests failed. The `small` fixture replayed only 2024 days, so the calibration it needed was measured on 2023, which is outside the evaluated summers, and `check_inputs` refused it.
+- **What the system showed:** A refusal of the form `the calibration for summer <year> was measured on [<years>], outside the evaluated summers [<years>]` (`learn/run.py`, `check_inputs`). The code was right; the fixture was wrong.
+- **What we changed:** Tests only. The fixture now replays one day from each summer (`date(2023, 7, 9)` and `date(2024, 7, 10)`).
+- **How we know it worked:** The 14 tests pass; `test_e_a_calibration_measured_outside_the_evaluated_summers_is_refused` keeps the refusal covered on purpose.
+
+#### INC-L02 · False alarms use up the monthly cap, and the real peak day is blocked
+- **What we did:** Ran the 2023–24 baseline with the 2-hour notice check and the dollar scorecard (`learn/runs/baseline-2023-2024`).
+- **What we expected:** Misses from low probability on peak days.
+- **What happened:** 6 of the 7 missed official peaks are labelled `capped`: the monthly limit of 3 curtail days was already used on false alarms earlier in the month, so the decision on the peak day was `stand_by`. A blocked window would have hit in each of the six. The seventh miss is 2024-06-30 (`no_action`, p 0.15).
+- **What the system showed:** `peak_outcomes.csv` and the terminal MISSES block list each day as `capped` with "blocked window … would have hit". Net at $200/MWh is −$10,000 (2023), +$6,400 (2024), −$3,600 total; perfect foresight would net $117,200.
+- **What we changed:** Nothing yet. For the team: whether a baseline that skips day 1 or alerts less often keeps cap days for the peak (planned second baseline).
+- **How we know:** `learn/runs/baseline-2023-2024/scorecard.csv` and `peak_outcomes.csv`.
+
+### Induced
+
+#### INC-L101 · Run asked for a single summer
+- **What we did:** `python -m learn.run --summers 2023 --out <temp folder>`.
+- **What we expected:** A refusal. Leave-one-summer-out calibration needs a second summer to calibrate on.
+- **What happened:** As expected.
+- **What the system showed:** `error: leave-one-summer-out needs exactly two summers`, exit code 2, nothing written.
+- **What we changed:** Nothing.
+- **How we know it worked:** `test_i_exit_codes` checks exit code 2 for this call.
+
+#### INC-L102 · Leftover `.writing` folder from an earlier run
+- **What we did:** Created an empty `.run2.writing` folder next to the output folder, then ran `python -m learn.run --out <temp>/run2`.
+- **What we expected:** A refusal before any calibration, and the leftover folder kept untouched, because it may be the only good copy.
+- **What happened:** As expected. The output folder was never created.
+- **What the system showed:** `error: <path>/.run2.writing is left over from an earlier run and may be the only good copy; inspect it and remove it by hand before running again`, exit code 2.
+- **What we changed:** Nothing. (Side finding: `check_out_dir` refuses output paths that go through a symlink, so on macOS `/tmp` fails; `/private/tmp` works.)
+- **How we know it worked:** `test_e_a_leftover_writing_or_previous_folder_is_refused_before_calibration` covers both `.writing` and `.previous`.
+
+#### INC-L103 · Calibration measured on the day's own summer
+- **What we did:** Called `replay_day` for 2024-07-06 with a calibration measured on summer 2024 (synthetic data).
+- **What we expected:** A refusal. Scoring a day with a calibration that includes its own summer leaks the answer.
+- **What happened:** As expected.
+- **What the system showed:** `ValueError: the calibration for summer 2024 was computed from [2024], which includes summer 2024 itself`.
+- **What we changed:** Nothing.
+- **How we know it worked:** `test_a_calibration_from_the_days_own_summer_is_rejected`; 2025 rows and 2025 calibrations are refused by their own tests in `test_calibration.py` and `test_run.py`.
+
+#### INC-L104 · Final rename of the run folder fails
+- **What we did:** With an earlier run already in the output folder, re-ran with `overwrite` while a test hook made the last step of the folder swap (temp folder to output folder) raise a synthetic `OSError`. The failure is injected, not a real disk fault.
+- **What we expected:** The earlier run is restored byte for byte, the new run is kept as evidence in the temp folder, and the run is reported as a swap failure, not a compute failure.
+- **What happened:** As expected.
+- **What the system showed:** A `SwapError` with state `restored`: every earlier output file is byte-identical, `RunFolder.fail()` was not called, the new run is in `.run.writing`, and no `.run.previous` is left. From the command line the same error prints `error: the final swap failed (restored): …` and exits with code 3. If the restore itself fails, the state is `rollback_failed` and nothing is deleted; the message names the backup and temp folders.
+- **What we changed:** Nothing.
+- **How we know it worked:** `test_swap_a_failed_final_rename_is_rolled_back`, `test_swap_b_a_failed_rollback_deletes_nothing` and `test_swap_main_returns_3_on_a_swap_error`. These tests assert silently; there is no printed output to quote.
