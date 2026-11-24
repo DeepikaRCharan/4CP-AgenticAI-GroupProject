@@ -352,3 +352,19 @@ Learn-stage entries use the IDs INC-L01 and up (discovered) and INC-L101 and up 
 - **What the system showed:** A `SwapError` with state `restored`: every earlier output file is byte-identical, `RunFolder.fail()` was not called, the new run is in `.run.writing`, and no `.run.previous` is left. From the command line the same error prints `error: the final swap failed (restored): …` and exits with code 3. If the restore itself fails, the state is `rollback_failed` and nothing is deleted; the message names the backup and temp folders.
 - **What we changed:** Nothing.
 - **How we know it worked:** `test_swap_a_failed_final_rename_is_rolled_back`, `test_swap_b_a_failed_rollback_deletes_nothing` and `test_swap_main_returns_3_on_a_swap_error`. These tests assert silently; there is no printed output to quote.
+
+### Test of the tests (2026-11-24)
+
+We broke the code on purpose in a scratch copy of the repo (the real repo was never edited), one change at a time, and ran `pytest -q learn` after each. The unmodified copy gave 275 passed, 2 skipped. Each change was reverted before the next.
+
+| Change | Where | Tests failed (of 275) | Does the first failure name the problem? |
+|---|---|---|---|
+| M1: curtailment cost ignores hours | `learn/scorecard.py`, `day_dollars` | 21 | Yes |
+| M2: `NOTICE_HOURS = 0` | `learn/backtest.py` | 50 | Yes |
+| M3: each missed peak subtracts the $15,000 at stake | `learn/scorecard.py`, `day_dollars` | 4 | Partly |
+
+- **M1:** the scorecard's own cross-check stops the run: `ValueError: 2024 summer: the per-day dollars (avoided 0.0, cost 200.0) disagree with summarize (0 hits, 2 hours)`.
+- **M2:** the first failure is `test_notice_limitation_is_stated`: the limitation text now says 0 hours. The notice tests also fail (for example `test_notice_a_window_one_hour_earlier_is_blocked`).
+- **M3:** caught by 4 tests, all in `learn/tests/test_scorecard.py`. The message shows net_dollars −15,400 against the expected −400, with charges avoided and curtailment cost unchanged, so it shows the size of the error but not the cause.
+- **Gap found:** the cross-check against `summarize` compares charges avoided and curtailment cost, not net dollars. A mistake in net alone is caught only by those 4 tests, and by none in `test_run.py`. Not changed yet.
+- **Limits:** three changes, not an exhaustive mutation test. No change survived.
