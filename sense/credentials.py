@@ -14,8 +14,9 @@ ERCOT_ENV_VARS = (
     "ERCOT_API_PASSWORD",
     "ERCOT_PUBLIC_API_SUBSCRIPTION_KEY",
 )
-# The names in the team's .env.example, which gridstatus does not read.
-_EXAMPLE_FILE_NAMES = ("ERCOT_USERNAME", "ERCOT_PASSWORD", "ERCOT_SUBSCRIPTION_KEY")
+# Older names, used by the team's first .env.example. gridstatus does not read them,
+# so an old .env that still has them gets a hint to rename them (INC-001).
+_OLD_NAMES = ("ERCOT_USERNAME", "ERCOT_PASSWORD", "ERCOT_SUBSCRIPTION_KEY")
 
 
 class MissingCredentialsError(RuntimeError):
@@ -55,10 +56,10 @@ def check_ercot_credentials(env: MutableMapping[str, str] | None = None) -> None
     if not missing:
         return
     message = f"Missing ERCOT credentials: {', '.join(missing)}. Add them to .env."
-    old = [name for name in _EXAMPLE_FILE_NAMES if env.get(name, "").strip()]
+    old = [name for name in _OLD_NAMES if env.get(name, "").strip()]
     if old:
         message += (
-            f" Found {', '.join(old)} (the names in .env.example), but gridstatus "
-            f"reads {', '.join(ERCOT_ENV_VARS)}."
+            f" Found {', '.join(old)}, older names that gridstatus does not read; "
+            f"rename them to {', '.join(ERCOT_ENV_VARS)}."
         )
     raise MissingCredentialsError(message)
