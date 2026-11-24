@@ -45,8 +45,13 @@ def make_case(hour: int = 9) -> Case:
     )
 
 
-def make_context(notice_hours: int = 2) -> ScanContext:
-    return ScanContext(notice_hours=notice_hours, curtailment_used=CurtailmentUsed(month_hours=0, summer_hours=3))
+def make_context(notice_hours: int = 2, **fields: Any) -> ScanContext:
+    return ScanContext(
+        notice_hours=notice_hours,
+        curtailment_used=CurtailmentUsed(month_hours=0, summer_hours=3),
+        events_left_this_month=fields.pop("events_left_this_month", 3),
+        **fields,
+    )
 
 
 def make_draft(

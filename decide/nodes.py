@@ -117,6 +117,8 @@ class DecideNodes:
                 notice_hours=context.notice_hours,
                 tools_called=called,
                 objections=objections,
+                events_left_this_month=context.events_left_this_month,
+                curtailed_earlier_today=context.curtailed_earlier_today,
             )
 
         update: dict[str, Any] = {
@@ -129,6 +131,7 @@ class DecideNodes:
                     round=round_,
                     attempt=attempt,
                     prompt_version=self.analyst_prompt.version,
+                    model=result.model,
                     tool_calls=result.tool_calls,
                     output=result.output.model_dump(mode="json") if result.output else None,
                     failures=failures,
@@ -185,6 +188,7 @@ class DecideNodes:
                     round=round_,
                     attempt=attempt,
                     prompt_version=self.skeptic_prompt.version,
+                    model=result.model,
                     tool_calls=result.tool_calls,
                     output=review.model_dump(mode="json") if review else None,
                     failures=failures,

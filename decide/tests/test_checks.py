@@ -8,9 +8,15 @@ from schemas.case import Review
 CALLED = {"get_forecast", "find_similar_days"}
 
 
-def draft_failures(draft, *, hour=9, notice=2, called=CALLED, objections=None):
+def draft_failures(draft, *, hour=9, notice=2, called=CALLED, objections=None, left=3, curtailed_today=False):
     return check_draft(
-        draft, current_hour=hour, notice_hours=notice, tools_called=called, objections=objections or []
+        draft,
+        current_hour=hour,
+        notice_hours=notice,
+        tools_called=called,
+        objections=objections or [],
+        events_left_this_month=left,
+        curtailed_earlier_today=curtailed_today,
     )
 
 
@@ -58,6 +64,22 @@ def test_curtail_needs_grid_data_and_similar_days():
     draft = make_draft(sources=("find_similar_days: 3 of 4",))
     failures = draft_failures(draft, called={"find_similar_days"})
     assert failures == ["Curtail is grounded: a curtail call needs a grid-data tool call first."]
+
+
+def test_curtail_needs_at_least_one_evidence_item():
+    failures = draft_failures(make_draft(sources=()))
+    assert failures == ["Curtail is grounded: a curtail call needs at least one evidence item."]
+    assert draft_failures(make_draft(decision="no_action", sources=())) == []
+
+
+def test_monthly_cap_is_a_hard_check():
+    capped = [f for f in draft_failures(make_draft(), left=0) if f.startswith("Monthly cap")]
+    assert len(capped) == 1
+    assert draft_failures(make_draft(), left=1) == []
+    # A new window on a day that already has a curtail revises that day's event.
+    assert draft_failures(make_draft(), left=0, curtailed_today=True) == []
+    # The cap limits curtail days only.
+    assert draft_failures(make_draft(decision="stand_by"), left=0) == []
 
 
 def test_every_objection_needs_one_response_with_a_reason():

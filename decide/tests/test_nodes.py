@@ -1,12 +1,14 @@
 """The Analyst-Skeptic loop: every path from design_decisions.md and code_checks.md."""
 
-from decide.config import MAX_ANALYST_ATTEMPTS
 from decide.agent import AgentResult
+from decide.config import MAX_ANALYST_ATTEMPTS
 from decide.models import ObjectionResponse
+from decide.nodes import initial_state
 from decide.tests.conftest import (
     ScriptedRunner,
     analyst_ok,
     drive,
+    make_context,
     make_draft,
     make_nodes,
     review,
@@ -128,6 +130,22 @@ def test_skeptic_that_never_gives_a_valid_review_is_stand_by(start):
     state, _ = run(start, [analyst_ok()], [review("approve", ["but also..."])] * 2)
     assert state["outcome"] == "skeptic_failed"
     assert state["case"].final_call.decision == "stand_by"
+
+
+def test_no_curtail_days_left_ends_in_stand_by(case):
+    capped = initial_state(case, make_context(events_left_this_month=0, events_used_this_month=3))
+    state, runner = run(capped, [analyst_ok()] * MAX_ANALYST_ATTEMPTS, [])
+
+    assert state["outcome"] == "analyst_failed"
+    assert state["case"].final_call.decision == "stand_by"
+    assert "No curtail days are left" in runner.inputs[0][1]
+    assert all(any(f.startswith("Monthly cap") for f in r.failures) for r in state["trace"])
+
+
+def test_trace_records_the_model(start):
+    with_model = AgentResult(make_draft(), None, analyst_ok().tool_calls, "claude-opus-5-5")
+    state, _ = run(start, [with_model], [review("approve")])
+    assert state["trace"][0].model == "claude-opus-5-5"
 
 
 def test_code_sets_the_review_round(start):

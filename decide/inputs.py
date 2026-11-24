@@ -19,14 +19,28 @@ def current_hour(case: Case) -> int:
 
 
 def _common(case: Case, context: ScanContext, round_: int) -> dict[str, Any]:
-    now = case.risk_record.timestamp.astimezone(CENTRAL)
+    if context.scan_label is not None:
+        # Replay: masked label, month and weekday/weekend only. The risk record's
+        # timestamp and flagged interval times would give the real date away.
+        scan: dict[str, Any] = {
+            "scan": context.scan_label,
+            "month": context.month,
+            "day_type": context.day_type,
+            "current_hour": current_hour(case),
+        }
+        risk_record = case.risk_record.model_dump(mode="json", exclude={"timestamp"})
+        flags = [flag.model_dump(mode="json", exclude={"interval_start"}) for flag in context.data_flags]
+    else:
+        now = case.risk_record.timestamp.astimezone(CENTRAL)
+        scan = {"current_time": now.isoformat(), "current_hour": now.hour}
+        risk_record = case.risk_record.model_dump(mode="json")
+        flags = [flag.model_dump(mode="json") for flag in context.data_flags]
     return {
-        "current_time": now.isoformat(),
-        "current_hour": now.hour,
+        **scan,
         "notice_hours": context.notice_hours,
         "review_round": round_,
-        "risk_record": case.risk_record.model_dump(mode="json"),
-        "data_flags": [flag.model_dump(mode="json") for flag in context.data_flags],
+        "risk_record": risk_record,
+        "data_flags": flags,
     }
 
 
@@ -49,6 +63,8 @@ def analyst_input(
     payload["earliest_curtail_start_hour"] = earliest if earliest < SCAN_WINDOW_END_HOUR else None
     payload["earlier_calls_today"] = [call.model_dump(mode="json") for call in context.earlier_calls_today]
     payload["curtailment_used"] = context.curtailment_used.model_dump(mode="json")
+    payload["events_used_this_month"] = context.events_used_this_month
+    payload["events_left_this_month"] = context.events_left_this_month
     payload["skeptic_objections"] = objections
     if previous_draft is not None:
         payload["your_previous_draft"] = previous_draft.model_dump(mode="json")
@@ -60,6 +76,8 @@ def analyst_input(
         closing = "Your previous draft failed the code checks listed above. Fix them. " + closing
     if earliest >= SCAN_WINDOW_END_HOUR:
         closing += " A curtail window is no longer possible today with this notice time."
+    if context.events_left_this_month <= 0 and not context.curtailed_earlier_today:
+        closing += " No curtail days are left this month, so curtail is not allowed today."
     return _as_message("Scan input:", payload, closing)
 
 
@@ -76,6 +94,8 @@ def skeptic_input(
     payload["draft_call"] = draft.to_call().model_dump(mode="json")
     payload["objection_responses"] = [r.model_dump(mode="json") for r in draft.objection_responses]
     payload["earlier_objections"] = earlier_objections
+    payload["events_used_this_month"] = context.events_used_this_month
+    payload["events_left_this_month"] = context.events_left_this_month
     if check_failures:
         payload["code_check_failures"] = check_failures
 

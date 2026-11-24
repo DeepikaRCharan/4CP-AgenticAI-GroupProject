@@ -24,8 +24,8 @@ def tool_use(name: str, id_: str = "t1", arguments=None):
     return SimpleNamespace(type="tool_use", name=name, id=id_, input=arguments or {})
 
 
-def reply(stop_reason: str, *blocks):
-    return SimpleNamespace(stop_reason=stop_reason, content=list(blocks))
+def reply(stop_reason: str, *blocks, model: str = "claude-opus-5-5"):
+    return SimpleNamespace(stop_reason=stop_reason, content=list(blocks), model=model)
 
 
 class FakeClient:
@@ -79,6 +79,14 @@ def test_request_uses_structured_output_effort_and_fallbacks():
     assert request["output_config"]["format"]["type"] == "json_schema"
     assert request["betas"] == [FALLBACK_BETA] and request["fallbacks"] == "default"
     assert sorted(t["name"] for t in request["tools"]) == sorted(FakeToolbox().names)
+
+
+def test_records_the_model_that_actually_answered():
+    client = FakeClient(
+        reply("tool_use", tool_use("get_forecast")),
+        reply("end_turn", text(DRAFT_JSON), model="claude-opus-4-8"),  # a refusal fallback switched it
+    )
+    assert run(client).model == "claude-opus-4-8"
 
 
 def test_tool_outside_the_toolbox_is_refused_not_run():

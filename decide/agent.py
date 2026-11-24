@@ -29,6 +29,7 @@ class AgentResult(Generic[T]):
     output: T | None
     error: str | None = None
     tool_calls: list[ToolCall] = field(default_factory=list)
+    model: str | None = None  # the model that answered last; a refusal fallback can switch it
 
 
 def _run_tool(toolbox: Toolbox, allowed: set[str], block: Any, log: list[ToolCall]) -> dict[str, Any]:
@@ -81,6 +82,10 @@ def run_agent(
     schema = anthropic.transform_schema(output_model)
     messages: list[dict[str, Any]] = [{"role": "user", "content": user_text}]
     log: list[ToolCall] = []
+    model: str | None = None
+
+    def result(output: T | None, error: str | None = None) -> AgentResult[T]:
+        return AgentResult(output, error, log, model)
 
     for _ in range(settings.max_tool_turns + 1):
         response = client.beta.messages.create(
@@ -97,11 +102,12 @@ def run_agent(
             betas=[FALLBACK_BETA],
             fallbacks="default",
         )
+        model = getattr(response, "model", None) or model
 
         if response.stop_reason == "refusal":
-            return AgentResult(None, "The model declined to answer (refusal).", log)
+            return result(None, "The model declined to answer (refusal).")
         if response.stop_reason == "max_tokens":
-            return AgentResult(None, "The answer was cut off at max_tokens.", log)
+            return result(None, "The answer was cut off at max_tokens.")
         if response.stop_reason == "pause_turn":
             messages.append({"role": "assistant", "content": response.content})
             continue
@@ -118,12 +124,11 @@ def run_agent(
 
         text = "".join(block.text for block in response.content if block.type == "text")
         try:
-            return AgentResult(output_model.model_validate_json(text), None, log)
+            return result(output_model.model_validate_json(text))
         except ValidationError as exc:  # also covers text that is not JSON at all
-            return AgentResult(
+            return result(
                 None,
                 f"Output fits the schema: the answer is not a valid {output_model.__name__} ({_summarise(exc)}).",
-                log,
             )
 
-    return AgentResult(None, f"Stopped after {settings.max_tool_turns} tool turns without an answer.", log)
+    return result(None, f"Stopped after {settings.max_tool_turns} tool turns without an answer.")

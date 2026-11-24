@@ -27,11 +27,21 @@ def check_draft(
     notice_hours: int,
     tools_called: Collection[str],
     objections: list[str],
+    events_left_this_month: int,
+    curtailed_earlier_today: bool,
 ) -> list[str]:
     """Checks after the Analyst, before the Skeptic sees the draft."""
     failures = []
     curtail = draft.decision == "curtail"
     start = draft.window.start_hour
+
+    # Hard cap: at most max_events_per_month curtail days. A new window on a day
+    # that already has a curtail revises that day's event; it is not a new one.
+    if curtail and events_left_this_month <= 0 and not curtailed_earlier_today:
+        failures.append(
+            "Monthly cap: no curtail days are left this month, so a curtail call "
+            "on a new day is not allowed."
+        )
 
     if curtail and start <= current_hour:
         failures.append(
@@ -52,6 +62,8 @@ def check_draft(
             )
 
     if curtail:
+        if not draft.evidence:
+            failures.append("Curtail is grounded: a curtail call needs at least one evidence item.")
         if not GRID_TOOLS & set(tools_called):
             failures.append("Curtail is grounded: a curtail call needs a grid-data tool call first.")
         if "find_similar_days" not in tools_called:
