@@ -76,7 +76,7 @@ def test_inc103b_env_example_names_with_dummy_values(tmp_path):
     env.update(ERCOT_USERNAME="dummy-user-xyz", ERCOT_PASSWORD="dummy-pass-xyz", ERCOT_SUBSCRIPTION_KEY="dummy-key-xyz")
     out = _run_cli("check-env", env=env)
     print("\nINC-103b exit:", out.returncode, "| stderr:", out.stderr.strip())
-    assert out.returncode == 2 and ".env.example" in out.stderr
+    assert out.returncode == 2 and "older names that gridstatus does not read" in out.stderr
     assert "dummy" not in out.stderr + out.stdout
 
 
