@@ -1,0 +1,35 @@
+# Learn: backtest and scorecard (steps 8–9)
+
+Replays the 2023 and 2024 summers day by day, scores every call against ERCOT's official four-coincident-peak (4CP) days, and prices the result in dollars. It is the evaluation the agents have to beat.
+
+## Run it (offline, cost $0)
+
+From the repo root, with the project's `.venv`:
+
+    .venv/bin/python -m learn.run --out learn/runs/baseline-2023-2024 --overwrite
+
+- No API keys, no network and no model calls: it reads `data/backtest/`, `decide/bench/facility.json`, `sense/reference/ercot_4cp_intervals.csv` (the official 4CP days) and `learn/eval_cases.csv` (the nine fixed evaluation cases), and asks local git for the commit it records in `run.json`. Cost: $0. `python -m learn.run --help` lists the options.
+- Takes about 5.5 minutes (332 s on the committed run). `runtime_seconds` in `run.json` (159.6 s on that run) covers the replay and writing the outputs, not building the calibration.
+- The run code is committed before the real run, so `run.json` records a clean commit.
+
+## What it writes (in the output folder)
+
+`backtest.csv` (one row per day), `totals.csv`, `peak_outcomes.csv` (one row per official peak, with its label), `false_alarms.csv`, `eval_cases.csv` (the nine fixed evaluation cases), `scorecard.csv` (dollars) and `run.json` (written last: git commit, facility file hash, limitations, dollars block).
+
+## Rules it enforces
+
+- Calibration is leave-one-summer-out: a day is never scored with a calibration that includes its own summer. 2025 is the holdout and is refused.
+- Hard checks, applied in order: the facility's 2-hour notice, then the monthly cap of 3 curtail days. The checker never edits a call, it only blocks it.
+- Refusals exit with code 2 before any calibration (a single summer, 2025 rows, a calibration outside the evaluated summers, a leftover `.writing` or `.previous` folder). A failed final folder swap exits with code 3 and restores the earlier run. Nothing is deleted automatically.
+
+## Dollars
+
+Net dollars = charges avoided minus the cost of curtailing. A hit earns the facility's charges at stake per peak; every final curtail window costs curtailable MW x hours x cost per MWh. Misses, stand_by, no_action and blocked calls are $0. "Lost savings" (per official peak not hit) are reported but never subtracted. The scorecard also shows do-nothing, perfect foresight and regret, and net at the sensitivity costs ($100 and $400 per MWh).
+
+Committed baseline, 2023-24 at $200 per MWh: net -$3,600 (2023 -$10,000, 2024 +$6,400); perfect foresight $117,200; do nothing $0. See `learn/runs/baseline-2023-2024/scorecard.csv`.
+
+## Test it
+
+    .venv/bin/python -m pytest -q learn
+
+Two slow real-data tests are skipped by default; run them with `RUN_SLOW_TESTS=1`. Failures caused on purpose, and what the system showed, are in `docs/incident_log.md` (Learn stage).
