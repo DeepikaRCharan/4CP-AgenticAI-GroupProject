@@ -20,6 +20,7 @@ Design decisions: [docs/design_decisions.md](docs/design_decisions.md)
 2. Environment setup: to be added (Atang).
 
 ## Working rules
-- Never commit `.env` or data files. The one exception is `data/backtest/`,
-  the shared backtest data set (see `data/backtest/README.md`).
+- Never commit `.env` or data files. The exceptions are `data/backtest/`
+  (2023–2024, for tuning) and `data/holdout/` (2025, final test only); see
+  their READMEs.
 - Branch off `main` and open a pull request; one reviewer before merge.

@@ -1,0 +1,890 @@
+{
+ "case_id": "E05",
+ "scan": {
+  "label": "D0 07:00",
+  "current_hour": 7,
+  "month": "June",
+  "day_type": "weekday"
+ },
+ "risk_record": {
+  "peak_probability": 0.0021,
+  "likely_window": {
+   "start_hour": 14,
+   "end_hour": 17
+  },
+  "top_drivers": [
+   "Forecast peak 62,543 MW at 15:00 vs month-to-date peak 67,530 MW (-4,987 MW, -7.4%)",
+   "Forecast net load peak 51,283 MW at 15:00 (wind 3,009 MW, solar 8,251 MW at the load peak)",
+   "Temperature forecast at 15:00: Austin 90°F, Dallas 87°F, Houston 88°F, San Antonio 83°F"
+  ],
+  "baseline_alert": false
+ },
+ "context": {
+  "curtailment_used": {
+   "month_hours": 0.0,
+   "summer_hours": 0.0
+  },
+  "earlier_calls_today": [],
+  "data_flags": [
+   {
+    "kind": "hourly_only",
+    "dataset": "actual_load",
+    "interval_start": null,
+    "detail": "15-minute load requested but none available for this time; hourly NP6-345 used"
+   }
+  ]
+ },
+ "tools": {
+  "get_month_peak": {
+   "month_to_date_peak_mw": 67530.1,
+   "at": "D-3 16:00",
+   "completed_days_this_month": 4
+  },
+  "get_intervals": [
+   {
+    "hour": "D-4 07:00",
+    "actual_load_mw": 44902.0,
+    "forecast_load_mw": 45152.3,
+    "forecast_issued": "D-4 06:30",
+    "wind_mw": 9850.9,
+    "solar_mw": 2209.1,
+    "net_load_mw": 32842.0,
+    "temp_f": 71.8,
+    "month_to_date_peak_mw": 44902.0
+   },
+   {
+    "hour": "D-4 08:00",
+    "actual_load_mw": 47269.8,
+    "forecast_load_mw": 47144.1,
+    "forecast_issued": "D-4 07:30",
+    "wind_mw": 9750.1,
+    "solar_mw": 5921.8,
+    "net_load_mw": 31597.8,
+    "temp_f": 74.3,
+    "month_to_date_peak_mw": 47269.8
+   },
+   {
+    "hour": "D-4 09:00",
+    "actual_load_mw": 50366.6,
+    "forecast_load_mw": 49901.7,
+    "forecast_issued": "D-4 08:30",
+    "wind_mw": 12629.8,
+    "solar_mw": 7551.9,
+    "net_load_mw": 30184.9,
+    "temp_f": 77.2,
+    "month_to_date_peak_mw": 50366.6
+   },
+   {
+    "hour": "D-4 10:00",
+    "actual_load_mw": 53925.1,
+    "forecast_load_mw": 52974.8,
+    "forecast_issued": "D-4 09:30",
+    "wind_mw": 14477.3,
+    "solar_mw": 8932.9,
+    "net_load_mw": 30515.0,
+    "temp_f": 79.9,
+    "month_to_date_peak_mw": 53925.1
+   },
+   {
+    "hour": "D-4 11:00",
+    "actual_load_mw": 57525.7,
+    "forecast_load_mw": 56449.1,
+    "forecast_issued": "D-4 10:30",
+    "wind_mw": 16239.0,
+    "solar_mw": 9795.6,
+    "net_load_mw": 31491.1,
+    "temp_f": 82.2,
+    "month_to_date_peak_mw": 57525.7
+   },
+   {
+    "hour": "D-4 12:00",
+    "actual_load_mw": 60195.3,
+    "forecast_load_mw": 59977.3,
+    "forecast_issued": "D-4 11:30",
+    "wind_mw": 17134.8,
+    "solar_mw": 9932.0,
+    "net_load_mw": 33128.5,
+    "temp_f": 84.5,
+    "month_to_date_peak_mw": 60195.3
+   },
+   {
+    "hour": "D-4 13:00",
+    "actual_load_mw": 62828.4,
+    "forecast_load_mw": 63744.9,
+    "forecast_issued": "D-4 12:30",
+    "wind_mw": 17591.7,
+    "solar_mw": 9942.1,
+    "net_load_mw": 35294.7,
+    "temp_f": 86.2,
+    "month_to_date_peak_mw": 62828.4
+   },
+   {
+    "hour": "D-4 14:00",
+    "actual_load_mw": 64953.2,
+    "forecast_load_mw": 65394.1,
+    "forecast_issued": "D-4 13:30",
+    "wind_mw": 17442.8,
+    "solar_mw": 10233.5,
+    "net_load_mw": 37276.9,
+    "temp_f": 87.2,
+    "month_to_date_peak_mw": 64953.2
+   },
+   {
+    "hour": "D-4 15:00",
+    "actual_load_mw": 66238.0,
+    "forecast_load_mw": 66309.9,
+    "forecast_issued": "D-4 14:30",
+    "wind_mw": 17643.0,
+    "solar_mw": 9357.4,
+    "net_load_mw": 39237.7,
+    "temp_f": 88.2,
+    "month_to_date_peak_mw": 66238.0
+   },
+   {
+    "hour": "D-4 16:00",
+    "actual_load_mw": 66428.7,
+    "forecast_load_mw": 66593.9,
+    "forecast_issued": "D-4 15:30",
+    "wind_mw": 16752.7,
+    "solar_mw": 9473.5,
+    "net_load_mw": 40202.5,
+    "temp_f": 88.1,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-4 17:00",
+    "actual_load_mw": 66122.4,
+    "forecast_load_mw": 66136.4,
+    "forecast_issued": "D-4 16:30",
+    "wind_mw": 15675.7,
+    "solar_mw": 8940.5,
+    "net_load_mw": 41506.2,
+    "temp_f": 87.8,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-4 18:00",
+    "actual_load_mw": 64536.1,
+    "forecast_load_mw": 64262.7,
+    "forecast_issued": "D-4 17:30",
+    "wind_mw": 15293.1,
+    "solar_mw": 7412.6,
+    "net_load_mw": 41830.3,
+    "temp_f": 86.8,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 07:00",
+    "actual_load_mw": 45476.5,
+    "forecast_load_mw": 45624.4,
+    "forecast_issued": "D-3 06:30",
+    "wind_mw": 11332.2,
+    "solar_mw": 2172.7,
+    "net_load_mw": 31971.5,
+    "temp_f": 71.6,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 08:00",
+    "actual_load_mw": 48185.8,
+    "forecast_load_mw": 47833.8,
+    "forecast_issued": "D-3 07:30",
+    "wind_mw": 9842.0,
+    "solar_mw": 5469.5,
+    "net_load_mw": 32874.3,
+    "temp_f": 74.5,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 09:00",
+    "actual_load_mw": 51422.8,
+    "forecast_load_mw": 50474.1,
+    "forecast_issued": "D-3 08:30",
+    "wind_mw": 10634.6,
+    "solar_mw": 7707.9,
+    "net_load_mw": 33080.3,
+    "temp_f": 77.3,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 10:00",
+    "actual_load_mw": 55026.5,
+    "forecast_load_mw": 54245.5,
+    "forecast_issued": "D-3 09:30",
+    "wind_mw": 12126.8,
+    "solar_mw": 9470.3,
+    "net_load_mw": 33429.5,
+    "temp_f": 80.3,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 11:00",
+    "actual_load_mw": 58559.9,
+    "forecast_load_mw": 58092.9,
+    "forecast_issued": "D-3 10:30",
+    "wind_mw": 12276.6,
+    "solar_mw": 10077.4,
+    "net_load_mw": 36205.9,
+    "temp_f": 82.8,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 12:00",
+    "actual_load_mw": 61558.3,
+    "forecast_load_mw": 61755.1,
+    "forecast_issued": "D-3 11:30",
+    "wind_mw": 12666.5,
+    "solar_mw": 9970.1,
+    "net_load_mw": 38921.7,
+    "temp_f": 84.8,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 13:00",
+    "actual_load_mw": 64235.0,
+    "forecast_load_mw": 64940.4,
+    "forecast_issued": "D-3 12:30",
+    "wind_mw": 14357.1,
+    "solar_mw": 9499.9,
+    "net_load_mw": 40378.0,
+    "temp_f": 86.5,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 14:00",
+    "actual_load_mw": 66233.0,
+    "forecast_load_mw": 66896.0,
+    "forecast_issued": "D-3 13:30",
+    "wind_mw": 16649.3,
+    "solar_mw": 8576.2,
+    "net_load_mw": 41007.5,
+    "temp_f": 87.9,
+    "month_to_date_peak_mw": 66428.7
+   },
+   {
+    "hour": "D-3 15:00",
+    "actual_load_mw": 67379.9,
+    "forecast_load_mw": 67692.3,
+    "forecast_issued": "D-3 14:30",
+    "wind_mw": 19508.2,
+    "solar_mw": 7794.2,
+    "net_load_mw": 40077.5,
+    "temp_f": 88.8,
+    "month_to_date_peak_mw": 67379.9
+   },
+   {
+    "hour": "D-3 16:00",
+    "actual_load_mw": 67530.1,
+    "forecast_load_mw": 67704.1,
+    "forecast_issued": "D-3 15:30",
+    "wind_mw": 21110.9,
+    "solar_mw": 6560.9,
+    "net_load_mw": 39858.4,
+    "temp_f": 88.9,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-3 17:00",
+    "actual_load_mw": 66971.6,
+    "forecast_load_mw": 66966.9,
+    "forecast_issued": "D-3 16:30",
+    "wind_mw": 21304.4,
+    "solar_mw": 6600.4,
+    "net_load_mw": 39066.8,
+    "temp_f": 88.8,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-3 18:00",
+    "actual_load_mw": 65542.7,
+    "forecast_load_mw": 64946.1,
+    "forecast_issued": "D-3 17:30",
+    "wind_mw": 19918.6,
+    "solar_mw": 6346.3,
+    "net_load_mw": 39277.8,
+    "temp_f": 88.0,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 07:00",
+    "actual_load_mw": 41590.2,
+    "forecast_load_mw": 41599.8,
+    "forecast_issued": "D-2 06:30",
+    "wind_mw": 4602.3,
+    "solar_mw": 1684.3,
+    "net_load_mw": 35303.6,
+    "temp_f": 70.7,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 08:00",
+    "actual_load_mw": 44398.9,
+    "forecast_load_mw": 44565.2,
+    "forecast_issued": "D-2 07:30",
+    "wind_mw": 3661.5,
+    "solar_mw": 4835.0,
+    "net_load_mw": 35902.4,
+    "temp_f": 73.5,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 09:00",
+    "actual_load_mw": 47350.1,
+    "forecast_load_mw": 47730.6,
+    "forecast_issued": "D-2 08:30",
+    "wind_mw": 4166.8,
+    "solar_mw": 7324.6,
+    "net_load_mw": 35858.7,
+    "temp_f": 76.7,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 10:00",
+    "actual_load_mw": 50886.8,
+    "forecast_load_mw": 50910.4,
+    "forecast_issued": "D-2 09:30",
+    "wind_mw": 4292.5,
+    "solar_mw": 8822.3,
+    "net_load_mw": 37772.0,
+    "temp_f": 80.5,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 11:00",
+    "actual_load_mw": 54356.0,
+    "forecast_load_mw": 53760.7,
+    "forecast_issued": "D-2 10:30",
+    "wind_mw": 3053.9,
+    "solar_mw": 9464.8,
+    "net_load_mw": 41837.3,
+    "temp_f": 83.2,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 12:00",
+    "actual_load_mw": 57603.0,
+    "forecast_load_mw": 56812.6,
+    "forecast_issued": "D-2 11:30",
+    "wind_mw": 1542.5,
+    "solar_mw": 10259.5,
+    "net_load_mw": 45801.1,
+    "temp_f": 84.9,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 13:00",
+    "actual_load_mw": 60344.1,
+    "forecast_load_mw": 59714.2,
+    "forecast_issued": "D-2 12:30",
+    "wind_mw": 1203.0,
+    "solar_mw": 10844.9,
+    "net_load_mw": 48296.1,
+    "temp_f": 85.9,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 14:00",
+    "actual_load_mw": 62799.0,
+    "forecast_load_mw": 62342.3,
+    "forecast_issued": "D-2 13:30",
+    "wind_mw": 1836.8,
+    "solar_mw": 10449.4,
+    "net_load_mw": 50512.8,
+    "temp_f": 85.8,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 15:00",
+    "actual_load_mw": 64657.6,
+    "forecast_load_mw": 64132.3,
+    "forecast_issued": "D-2 14:30",
+    "wind_mw": 2983.1,
+    "solar_mw": 10338.1,
+    "net_load_mw": 51336.4,
+    "temp_f": 85.3,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 16:00",
+    "actual_load_mw": 65763.3,
+    "forecast_load_mw": 65264.3,
+    "forecast_issued": "D-2 15:30",
+    "wind_mw": 3803.4,
+    "solar_mw": 9918.5,
+    "net_load_mw": 52041.4,
+    "temp_f": 86.2,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 17:00",
+    "actual_load_mw": 65488.2,
+    "forecast_load_mw": 65411.3,
+    "forecast_issued": "D-2 16:30",
+    "wind_mw": 4485.3,
+    "solar_mw": 8960.2,
+    "net_load_mw": 52042.8,
+    "temp_f": 84.2,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-2 18:00",
+    "actual_load_mw": 63568.5,
+    "forecast_load_mw": 64321.8,
+    "forecast_issued": "D-2 17:30",
+    "wind_mw": 5917.4,
+    "solar_mw": 6593.9,
+    "net_load_mw": 51057.1,
+    "temp_f": 81.3,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 07:00",
+    "actual_load_mw": 39180.3,
+    "forecast_load_mw": 38893.8,
+    "forecast_issued": "D-1 06:30",
+    "wind_mw": 3539.8,
+    "solar_mw": 1578.5,
+    "net_load_mw": 34062.1,
+    "temp_f": 69.7,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 08:00",
+    "actual_load_mw": 40946.1,
+    "forecast_load_mw": 42185.4,
+    "forecast_issued": "D-1 07:30",
+    "wind_mw": 1986.5,
+    "solar_mw": 5184.8,
+    "net_load_mw": 33774.8,
+    "temp_f": 70.9,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 09:00",
+    "actual_load_mw": 43582.8,
+    "forecast_load_mw": 45251.4,
+    "forecast_issued": "D-1 08:30",
+    "wind_mw": 1403.1,
+    "solar_mw": 8084.4,
+    "net_load_mw": 34095.3,
+    "temp_f": 73.7,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 10:00",
+    "actual_load_mw": 46096.2,
+    "forecast_load_mw": 47274.7,
+    "forecast_issued": "D-1 09:30",
+    "wind_mw": 1448.6,
+    "solar_mw": 9770.6,
+    "net_load_mw": 34877.0,
+    "temp_f": 75.7,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 11:00",
+    "actual_load_mw": 48879.8,
+    "forecast_load_mw": 49793.9,
+    "forecast_issued": "D-1 10:30",
+    "wind_mw": 1516.5,
+    "solar_mw": 10750.8,
+    "net_load_mw": 36612.5,
+    "temp_f": 78.1,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 12:00",
+    "actual_load_mw": 51333.4,
+    "forecast_load_mw": 52310.7,
+    "forecast_issued": "D-1 11:30",
+    "wind_mw": 1269.6,
+    "solar_mw": 11190.4,
+    "net_load_mw": 38873.4,
+    "temp_f": 81.2,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 13:00",
+    "actual_load_mw": 53336.8,
+    "forecast_load_mw": 54642.6,
+    "forecast_issued": "D-1 12:30",
+    "wind_mw": 1258.8,
+    "solar_mw": 11070.8,
+    "net_load_mw": 41007.2,
+    "temp_f": 83.6,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 14:00",
+    "actual_load_mw": 55661.8,
+    "forecast_load_mw": 56372.1,
+    "forecast_issued": "D-1 13:30",
+    "wind_mw": 947.5,
+    "solar_mw": 10563.3,
+    "net_load_mw": 44151.0,
+    "temp_f": 84.6,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 15:00",
+    "actual_load_mw": 57402.6,
+    "forecast_load_mw": 56557.3,
+    "forecast_issued": "D-1 14:30",
+    "wind_mw": 1393.5,
+    "solar_mw": 10397.9,
+    "net_load_mw": 45611.1,
+    "temp_f": 85.2,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 16:00",
+    "actual_load_mw": 58334.6,
+    "forecast_load_mw": 57836.7,
+    "forecast_issued": "D-1 15:30",
+    "wind_mw": 2683.8,
+    "solar_mw": 9605.3,
+    "net_load_mw": 46045.5,
+    "temp_f": 82.4,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 17:00",
+    "actual_load_mw": 58579.4,
+    "forecast_load_mw": 58310.2,
+    "forecast_issued": "D-1 16:30",
+    "wind_mw": 3636.1,
+    "solar_mw": 8884.8,
+    "net_load_mw": 46058.6,
+    "temp_f": 79.3,
+    "month_to_date_peak_mw": 67530.1
+   },
+   {
+    "hour": "D-1 18:00",
+    "actual_load_mw": 57818.2,
+    "forecast_load_mw": 57596.3,
+    "forecast_issued": "D-1 17:30",
+    "wind_mw": 5049.0,
+    "solar_mw": 7481.2,
+    "net_load_mw": 45288.0,
+    "temp_f": 78.3,
+    "month_to_date_peak_mw": 67530.1
+   }
+  ],
+  "get_forecast": [
+   {
+    "hour": "D0 07:00",
+    "load_mw": 43617.6,
+    "load_issued": "D0 06:30",
+    "wind_mw": 3513.5,
+    "solar_mw": 1782.6,
+    "net_load_mw": 38321.5
+   },
+   {
+    "hour": "D0 08:00",
+    "load_mw": 45245.1,
+    "load_issued": "D0 06:30",
+    "wind_mw": 2822.5,
+    "solar_mw": 5760.6,
+    "net_load_mw": 36662.0
+   },
+   {
+    "hour": "D0 09:00",
+    "load_mw": 47590.5,
+    "load_issued": "D0 06:30",
+    "wind_mw": 2280.1,
+    "solar_mw": 7886.5,
+    "net_load_mw": 37423.9
+   },
+   {
+    "hour": "D0 10:00",
+    "load_mw": 50646.3,
+    "load_issued": "D0 06:30",
+    "wind_mw": 1917.8,
+    "solar_mw": 9415.5,
+    "net_load_mw": 39313.0
+   },
+   {
+    "hour": "D0 11:00",
+    "load_mw": 54073.0,
+    "load_issued": "D0 06:30",
+    "wind_mw": 1643.2,
+    "solar_mw": 9929.2,
+    "net_load_mw": 42500.6
+   },
+   {
+    "hour": "D0 12:00",
+    "load_mw": 57470.0,
+    "load_issued": "D0 06:30",
+    "wind_mw": 1414.1,
+    "solar_mw": 10221.7,
+    "net_load_mw": 45834.2
+   },
+   {
+    "hour": "D0 13:00",
+    "load_mw": 60371.5,
+    "load_issued": "D0 06:30",
+    "wind_mw": 1573.6,
+    "solar_mw": 9733.5,
+    "net_load_mw": 49064.4
+   },
+   {
+    "hour": "D0 14:00",
+    "load_mw": 62095.9,
+    "load_issued": "D0 06:30",
+    "wind_mw": 2138.0,
+    "solar_mw": 9154.2,
+    "net_load_mw": 50803.7
+   },
+   {
+    "hour": "D0 15:00",
+    "load_mw": 62543.3,
+    "load_issued": "D0 06:30",
+    "wind_mw": 3009.2,
+    "solar_mw": 8250.9,
+    "net_load_mw": 51283.2
+   },
+   {
+    "hour": "D0 16:00",
+    "load_mw": 61964.9,
+    "load_issued": "D0 06:30",
+    "wind_mw": 3454.8,
+    "solar_mw": 7259.3,
+    "net_load_mw": 51250.8
+   },
+   {
+    "hour": "D0 17:00",
+    "load_mw": 60207.2,
+    "load_issued": "D0 06:30",
+    "wind_mw": 3409.9,
+    "solar_mw": 6898.1,
+    "net_load_mw": 49899.2
+   },
+   {
+    "hour": "D0 18:00",
+    "load_mw": 58060.4,
+    "load_issued": "D0 06:30",
+    "wind_mw": 3353.4,
+    "solar_mw": 6122.5,
+    "net_load_mw": 48584.5
+   }
+  ],
+  "get_weather": [
+   {
+    "hour": "D0 07:00",
+    "temp_f_by_city": {
+     "Austin": 70.5,
+     "Dallas": 69.4,
+     "Houston": 72.1,
+     "San Antonio": 66.5
+    },
+    "issued": "D-1 07:00"
+   },
+   {
+    "hour": "D0 08:00",
+    "temp_f_by_city": {
+     "Austin": 72.9,
+     "Dallas": 71.4,
+     "Houston": 74.6,
+     "San Antonio": 69.0
+    },
+    "issued": "D-1 08:00"
+   },
+   {
+    "hour": "D0 09:00",
+    "temp_f_by_city": {
+     "Austin": 76.3,
+     "Dallas": 74.3,
+     "Houston": 77.3,
+     "San Antonio": 72.1
+    },
+    "issued": "D-1 09:00"
+   },
+   {
+    "hour": "D0 10:00",
+    "temp_f_by_city": {
+     "Austin": 79.5,
+     "Dallas": 77.7,
+     "Houston": 80.5,
+     "San Antonio": 75.3
+    },
+    "issued": "D-1 10:00"
+   },
+   {
+    "hour": "D0 11:00",
+    "temp_f_by_city": {
+     "Austin": 82.6,
+     "Dallas": 80.8,
+     "Houston": 84.5,
+     "San Antonio": 77.9
+    },
+    "issued": "D-1 11:00"
+   },
+   {
+    "hour": "D0 12:00",
+    "temp_f_by_city": {
+     "Austin": 85.3,
+     "Dallas": 83.5,
+     "Houston": 87.4,
+     "San Antonio": 80.0
+    },
+    "issued": "D-1 12:00"
+   },
+   {
+    "hour": "D0 13:00",
+    "temp_f_by_city": {
+     "Austin": 88.0,
+     "Dallas": 85.3,
+     "Houston": 91.5,
+     "San Antonio": 82.4
+    },
+    "issued": "D-1 13:00"
+   },
+   {
+    "hour": "D0 14:00",
+    "temp_f_by_city": {
+     "Austin": 89.8,
+     "Dallas": 86.7,
+     "Houston": 93.0,
+     "San Antonio": 83.6
+    },
+    "issued": "D-1 14:00"
+   },
+   {
+    "hour": "D0 15:00",
+    "temp_f_by_city": {
+     "Austin": 90.1,
+     "Dallas": 87.1,
+     "Houston": 88.1,
+     "San Antonio": 82.7
+    },
+    "issued": "D-1 15:00"
+   },
+   {
+    "hour": "D0 16:00",
+    "temp_f_by_city": {
+     "Austin": 86.7,
+     "Dallas": 87.1,
+     "Houston": 74.8,
+     "San Antonio": 82.9
+    },
+    "issued": "D-1 16:00"
+   },
+   {
+    "hour": "D0 17:00",
+    "temp_f_by_city": {
+     "Austin": 84.7,
+     "Dallas": 86.5,
+     "Houston": 72.8,
+     "San Antonio": 83.6
+    },
+    "issued": "D-1 17:00"
+   },
+   {
+    "hour": "D0 18:00",
+    "temp_f_by_city": {
+     "Austin": 84.9,
+     "Dallas": 86.5,
+     "Houston": 70.5,
+     "San Antonio": 83.4
+    },
+    "issued": "D-1 18:00"
+   }
+  ],
+  "get_risk_score": {
+   "peak_probability": 0.0021,
+   "likely_window": {
+    "start_hour": 14,
+    "end_hour": 17
+   },
+   "top_drivers": [
+    "Forecast peak 62,543 MW at 15:00 vs month-to-date peak 67,530 MW (-4,987 MW, -7.4%)",
+    "Forecast net load peak 51,283 MW at 15:00 (wind 3,009 MW, solar 8,251 MW at the load peak)",
+    "Temperature forecast at 15:00: Austin 90°F, Dallas 87°F, Houston 88°F, San Antonio 83°F"
+   ],
+   "baseline_alert": false,
+   "method": "normal-forecast-error",
+   "forecast_error_sd_mw": 1968.9,
+   "forecast_error_bias_mw": -657.4,
+   "calibrated_on": "a different summer from this one",
+   "data_flags": [
+    {
+     "kind": "hourly_only",
+     "dataset": "actual_load",
+     "interval_start": null,
+     "detail": "15-minute load requested but none available for this time; hourly NP6-345 used"
+    }
+   ]
+  },
+  "similar_day_candidates": [
+   {
+    "day": "D-4",
+    "month": "June",
+    "day_type": "weekday",
+    "forecast_peak_mw": 67337.1,
+    "month_to_date_peak_mw": null,
+    "margin_pct": null,
+    "actual_peak_mw": 66428.7,
+    "actual_peak_hour": "16:00",
+    "beat_month_peak": true,
+    "official_4cp": "not published yet"
+   },
+   {
+    "day": "D-3",
+    "month": "June",
+    "day_type": "weekday",
+    "forecast_peak_mw": 67736.0,
+    "month_to_date_peak_mw": 66428.7,
+    "margin_pct": 1.97,
+    "actual_peak_mw": 67530.1,
+    "actual_peak_hour": "16:00",
+    "beat_month_peak": true,
+    "official_4cp": "not published yet"
+   },
+   {
+    "day": "D-2",
+    "month": "June",
+    "day_type": "weekend",
+    "forecast_peak_mw": 65746.7,
+    "month_to_date_peak_mw": 67530.1,
+    "margin_pct": -2.64,
+    "actual_peak_mw": 65763.3,
+    "actual_peak_hour": "16:00",
+    "beat_month_peak": false,
+    "official_4cp": "not published yet"
+   },
+   {
+    "day": "D-1",
+    "month": "June",
+    "day_type": "weekend",
+    "forecast_peak_mw": 60553.6,
+    "month_to_date_peak_mw": 67530.1,
+    "margin_pct": -10.33,
+    "actual_peak_mw": 58579.4,
+    "actual_peak_hour": "17:00",
+    "beat_month_peak": false,
+    "official_4cp": "not published yet"
+   }
+  ],
+  "today": {
+   "day_type": "weekday",
+   "forecast_peak_mw": 62543.3,
+   "margin_pct": -7.38
+  }
+ },
+ "meta": {
+  "day": "2023-06-05",
+  "as_of": "2023-06-05T07:00:00-05:00",
+  "calibration": {
+   "summer": 2024,
+   "summers": [
+    2024
+   ],
+   "sd_mw": 1968.897975903431,
+   "bias_mw": -657.4341442622956,
+   "n_days": 122
+  },
+  "built_from": "data/backtest",
+  "builder_version": 2,
+  "has_forecast_today": true
+ }
+}
