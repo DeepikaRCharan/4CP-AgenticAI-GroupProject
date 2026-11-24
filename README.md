@@ -51,10 +51,6 @@ Design decisions: [docs/design_decisions.md](docs/design_decisions.md)
    | `ERCOT_API_USERNAME`, `ERCOT_API_PASSWORD`, `ERCOT_PUBLIC_API_SUBSCRIPTION_KEY` | ERCOT Public API access |
    | `RUN_MODE` | `replay` for backtests, `live` for the summer season |
 
-   `.env.example` still lists the ERCOT keys as `ERCOT_USERNAME`,
-   `ERCOT_PASSWORD` and `ERCOT_SUBSCRIPTION_KEY`; use the names above, which
-   are the ones gridstatus reads (see INC-001 in `docs/incident_log.md`).
-
 5. **Verify the installation.**
    ```bash
    python -m pytest

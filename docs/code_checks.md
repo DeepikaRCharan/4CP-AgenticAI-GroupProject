@@ -4,7 +4,9 @@ Each line is a rule the prompts state and code must enforce. The prompt describe
 
 ## After the Analyst, before the Skeptic
 
-Reject the draft and send it back to the Analyst if any check fails.
+Reject the draft and send it back to the Analyst if any check fails. After two
+failed attempts in a round, the final call is `stand_by` (the orchestrator's
+fallback); a Skeptic review that fails its checks twice also ends in `stand_by`.
 
 | Rule | Check |
 | --- | --- |
@@ -12,7 +14,8 @@ Reject the draft and send it back to the Analyst if any check fails.
 | Window not in the past | For `curtail`: `window.start_hour` > current hour |
 | Notice time allowed | For `curtail`: `window.start_hour` ≥ current hour + facility notice time |
 | Claims cite real calls | Every `evidence.source` names a tool called in this run (from the tool-call log) |
-| Curtail is grounded | For `curtail`: the run called a grid-data tool and `find_similar_days` |
+| Curtail is grounded | For `curtail`: at least one `evidence` item, and the run called a grid-data tool and `find_similar_days` |
+| Monthly cap | For `curtail`: if `events_left_this_month` is 0, today must already have a curtail among `earlier_calls_today` (revising today's window is fine; one curtail day is one event) |
 | Every objection answered | From round 1: one `objection_responses` entry per Skeptic objection, each with a non-empty reason |
 
 ## After the Skeptic
@@ -27,5 +30,6 @@ Reject the draft and send it back to the Analyst if any check fails.
 
 ## On every run
 
-- Log `prompt_version` (analyst_v2, skeptic_v2) with the case.
+- Log `prompt_version` (analyst_v2, skeptic_v2) with the case, and the model
+  that actually answered each agent run (a refusal fallback can switch it).
 - Only delivery code sends alerts and sets `delivered_at`.
