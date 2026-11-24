@@ -39,6 +39,7 @@ transmission charges. Full architecture: [docs/Blueprint.md](docs/Blueprint.md).
   window applies to snapshots and decisions (risk scores, cases, alerts).
 - **Backtests must be honest:** in replay mode, serve only data stamped
   before the simulated "now."
+- **Calibration exception to the honest-backtest rule.** 2023 days are scored with 2024's calibration, which postdates them, so 2023 results (baseline and agents) are a retrospective check. 2024 days use 2023's calibration, a true forward test. Label every 2023 result as retrospective.
 - **Never commit `.env` or data files** (`data/`, `*.db`, `*.sqlite`), with two
   exceptions, each changed only through a PR (see their READMEs):
   - `data/backtest/`: processed ERCOT and weather files for summers 2023–2024
