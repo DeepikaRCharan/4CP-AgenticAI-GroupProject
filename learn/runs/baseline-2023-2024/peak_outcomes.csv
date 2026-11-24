@@ -1,9 +1,9 @@
-day,status,decision,window_start,window_end,label,convention_sensitive,peak_probability,baseline_alert,forecast_peak_mw,forecast_peak_hour,month_to_date_peak_mw,cap_applied,uncapped_window_start,uncapped_window_end,blocked_window_would_hit,calibration_source,reason
-2023-06-27,capped,stand_by,,,miss,False,0.8023816565142552,True,82475.7405,16,80144.43,True,14.0,19.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
-2023-07-31,capped,stand_by,,,miss,False,0.6070965116610185,True,83784.0008,16,82591.5,True,14.0,19.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
-2023-08-10,capped,stand_by,,,miss,False,0.8195739030159382,True,86417.4798,16,83960.98,True,14.0,18.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
-2023-09-08,capped,stand_by,,,miss,False,0.4530792270594236,True,84336.4698,15,83911.14,True,14.0,17.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
-2024-06-30,not_curtailed,no_action,,,miss,False,0.1469657438178007,False,79473.0508,16,80069.39,False,,,,summer 2023 (leave-one-summer-out),
-2024-07-01,hit,curtail,14.0,19.0,hit,False,1.0,True,81701.6196,16,,False,,,,summer 2023 (leave-one-summer-out),
-2024-08-20,capped,stand_by,,,miss,False,0.3593073604696046,True,85791.9402,17,85259.03,True,15.0,19.0,True,summer 2023 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
-2024-09-20,capped,stand_by,,,miss,False,0.5540798670808884,True,79255.5229,16,77909.48,True,14.0,18.0,True,summer 2023 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
+day,status,decision,window_start,window_end,label,convention_sensitive,peak_probability,baseline_alert,forecast_peak_mw,forecast_peak_hour,month_to_date_peak_mw,notice_applied,notice_window_start,notice_window_end,cap_applied,uncapped_window_start,uncapped_window_end,blocked_window_would_hit,calibration_source,reason
+2023-06-27,capped,stand_by,,,miss,False,0.8023816565142552,True,82475.7405,16,80144.43,False,,,True,14.0,19.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
+2023-07-31,capped,stand_by,,,miss,False,0.6070965116610185,True,83784.0008,16,82591.5,False,,,True,14.0,19.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
+2023-08-10,capped,stand_by,,,miss,False,0.8195739030159382,True,86417.4798,16,83960.98,False,,,True,14.0,18.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
+2023-09-08,capped,stand_by,,,miss,False,0.4530792270594236,True,84336.4698,15,83911.14,False,,,True,14.0,17.0,True,summer 2024 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
+2024-06-30,not_curtailed,no_action,,,miss,False,0.1469657438178007,False,79473.0508,16,80069.39,False,,,False,,,,summer 2023 (leave-one-summer-out),
+2024-07-01,hit,curtail,14.0,19.0,hit,False,1.0,True,81701.6196,16,,False,,,False,,,,summer 2023 (leave-one-summer-out),
+2024-08-20,capped,stand_by,,,miss,False,0.3593073604696046,True,85791.9402,17,85259.03,False,,,True,15.0,19.0,True,summer 2023 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
+2024-09-20,capped,stand_by,,,miss,False,0.5540798670808884,True,79255.5229,16,77909.48,False,,,True,14.0,18.0,True,summer 2023 (leave-one-summer-out),cap reached: 3 of 3 curtail days used this month
