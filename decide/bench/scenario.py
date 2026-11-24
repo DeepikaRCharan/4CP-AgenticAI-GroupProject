@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import csv
 import json
+import re
 from dataclasses import replace
 from datetime import date
 from pathlib import Path
@@ -50,6 +51,34 @@ def mask(ts, today: date) -> str | None:
     t = pd.Timestamp(ts).tz_convert(CT)
     offset = (t.date() - today).days
     return f"D{offset:+d} {t:%H:%M}" if offset else f"D0 {t:%H:%M}"
+
+
+# A date and time as Sense writes them in free text: "2023-06-27 01:30 CDT",
+# ISO "2023-06-27T06:55:00-05:00", or with " UTC". A bare date is handled after.
+_DATETIME = re.compile(
+    r"\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?(?: (?:CDT|CST|UTC))?"
+)
+_DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
+
+
+def mask_text(text: str, today: date) -> str:
+    """Free text (a data flag's detail) with every date and time written like mask():
+    Sense's stale-forecast flag says "newest published 2023-06-27 01:30 CDT", which
+    would give the day away. A time with no offset is US Central unless marked UTC."""
+
+    def stamp(m: re.Match) -> str:
+        s, utc = m.group(0), m.group(0).endswith(" UTC")
+        s = re.sub(r" (?:CDT|CST|UTC)$", "", s)
+        ts = pd.Timestamp(s)
+        if ts.tzinfo is None:
+            ts = ts.tz_localize("UTC") if utc else ts.tz_localize(CT, ambiguous=True, nonexistent="shift_forward")
+        return mask(ts, today)
+
+    def day_only(m: re.Match) -> str:
+        offset = (date.fromisoformat(m.group(0)) - today).days
+        return f"D{offset:+d}" if offset else "D0"
+
+    return _DATE.sub(day_only, _DATETIME.sub(stamp, text))
 
 
 def day_type(day: date) -> str:
@@ -131,13 +160,16 @@ def build_scenario(
     result = score(snap, scored_cfg)
 
     # DataFlag shape. interval_start stays empty so no real time leaks; a flagged
-    # hour is given masked in the detail instead.
+    # hour is given masked in the detail instead, and any date in the detail
+    # itself is masked too.
     flags = [
         {
             "kind": f.kind,
             "dataset": f.dataset,
             "interval_start": None,
-            "detail": f.detail if f.interval_start is None else f"{f.detail} (hour {mask(f.interval_start, day)})",
+            "detail": mask_text(f.detail, day)
+            if f.interval_start is None
+            else f"{mask_text(f.detail, day)} (hour {mask(f.interval_start, day)})",
         }
         for f in snap.flags
     ]
