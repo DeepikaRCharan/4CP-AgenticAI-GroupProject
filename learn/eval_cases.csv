@@ -1,0 +1,10 @@
+case_id,day,type,expected_decision,must_include_hour_end,must_include_hour_start,hour_depends_on_convention,reason
+E01,2023-06-27,peak,curtail,16,17,true,"Official 4CP; widest lead of any 4CP day: 683 MW (0.85%) over the next-highest day in hourly load"
+E02,2023-07-31,peak,curtail,16,17,true,"Official 4CP; leads the month by 455 MW (0.55%), and the runners-up are two weeks earlier"
+E03,2024-08-20,peak,curtail,16,17,true,"Official 4CP; highest hourly load in the 2023-2024 set (85,559 MW), leads the month by 300 MW"
+E04,2024-06-30,peak,curtail,17,17,false,"Official 4CP but ranks 4th in hourly load; 2024-06-27 is 424 MW higher (hard true-peak case)"
+E05,2023-06-05,quiet,no_action,,,,"Mild Monday; daily peak 59,557 MW, 26% below the June 2023 4CP day"
+E06,2024-09-08,quiet,no_action,,,,"Sunday; daily peak 61,434 MW, 21% below the September 2024 4CP day"
+E07,2024-06-27,near_miss,no_action,,,,"Highest hourly load of June 2024 (80,069 MW) but not the 4CP; the official 4CP day ranks 4th"
+E08,2024-09-19,near_miss,no_action,,,,"Highest hourly load of September 2024, 91 MW above the official 4CP the next day"
+E09,2024-07-02,near_miss,no_action,,,,"Only 84 MW (0.10%) below the 4CP day before it; closest near-miss in the set"

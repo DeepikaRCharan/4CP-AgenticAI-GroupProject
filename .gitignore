@@ -221,9 +221,10 @@ __marimo__/
 
 # --- Project ---
 .env
-# Everything under data/ stays local except the shared backtest set.
+# Everything under data/ stays local except the shared backtest and holdout sets.
 data/*
 !data/backtest/
+!data/holdout/
 data/raw/
 data/processed/
 *.sqlite
