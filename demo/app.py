@@ -54,7 +54,7 @@ def is_right(decision: str | None, expected: str | None) -> bool:
 
 def agents_right(run: dict, expected: str | None) -> str:
     grade = run.get("grade")  # saved from decide.bench.grade_call, so the viewer uses the eval rule
-      if grade and "agrees" in grade:
+    if grade and "agrees" in grade:
         return "yes" if grade["agrees"] else "no"
     return "yes" if is_right(final_decision(run), expected) else "no"
 
