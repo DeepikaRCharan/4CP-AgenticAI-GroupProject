@@ -1,0 +1,248 @@
+{
+  "synthetic": true,
+  "case_id": "SAMPLE-A",
+  "scan_label": "D0 07:00",
+  "outcome": "approved",
+  "model": "synthetic",
+  "expected": {
+    "decision": "curtail"
+  },
+  "case": {
+    "case_id": "SAMPLE-A",
+    "risk_record": {
+      "timestamp": "2000-01-01T07:00:00-06:00",
+      "peak_probability": 0.71,
+      "likely_window": {
+        "start_hour": 16,
+        "end_hour": 18
+      },
+      "top_drivers": [
+        "forecast above month-to-date peak",
+        "high net load",
+        "heat in Houston and Dallas"
+      ],
+      "baseline_alert": true
+    },
+    "call": {
+      "decision": "curtail",
+      "window": {
+        "start_hour": 16,
+        "end_hour": 18
+      },
+      "confidence": 0.65,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "Forecast peak 84,200 MW vs month-to-date peak 83,100 MW",
+          "source": "get_forecast: 16:00 forecast"
+        },
+        {
+          "claim": "3 of 4 similar past days set the month's peak",
+          "source": "find_similar_days: k=4"
+        },
+        {
+          "claim": "Curtailing 2 hours costs about $400",
+          "source": "get_curtail_cost: window 16 to 18"
+        }
+      ]
+    },
+    "review": {
+      "verdict": "approve",
+      "objections": [],
+      "round": 1
+    },
+    "final_call": {
+      "decision": "curtail",
+      "window": {
+        "start_hour": 16,
+        "end_hour": 18
+      },
+      "confidence": 0.65,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "Forecast peak 84,200 MW vs month-to-date peak 83,100 MW",
+          "source": "get_forecast: 16:00 forecast"
+        },
+        {
+          "claim": "3 of 4 similar past days set the month's peak",
+          "source": "find_similar_days: k=4"
+        },
+        {
+          "claim": "Curtailing 2 hours costs about $400",
+          "source": "get_curtail_cost: window 16 to 18"
+        }
+      ]
+    }
+  },
+  "trace": [
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "analyst_v3",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "curtail",
+        "window": {
+          "start_hour": 7,
+          "end_hour": 9
+        },
+        "confidence": 0.8,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "Forecast peak 84,200 MW vs month-to-date peak 83,100 MW",
+            "source": "get_forecast: 16:00 forecast"
+          }
+        ]
+      },
+      "failures": [
+        "Window not in the past: the curtail window starts at 7:00, but the current hour is 7:00.",
+        "Curtail is grounded: a curtail call needs a find_similar_days call first."
+      ]
+    },
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 2,
+      "prompt_version": "analyst_v3",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "curtail",
+        "window": {
+          "start_hour": 16,
+          "end_hour": 18
+        },
+        "confidence": 0.8,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "Forecast peak 84,200 MW vs month-to-date peak 83,100 MW",
+            "source": "get_forecast: 16:00 forecast"
+          },
+          {
+            "claim": "3 of 4 similar past days set the month's peak",
+            "source": "find_similar_days: k=4"
+          },
+          {
+            "claim": "Curtailing 2 hours costs about $400",
+            "source": "get_curtail_cost: window 16 to 18"
+          }
+        ]
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "tool_calls": [
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "Confidence 0.8 is higher than the evidence supports: wind forecast ramps up after 15:00"
+        ],
+        "round": 0
+      },
+      "failures": []
+    },
+    {
+      "agent": "analyst",
+      "round": 1,
+      "attempt": 1,
+      "prompt_version": "analyst_v3",
+      "tool_calls": [
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "curtail",
+        "window": {
+          "start_hour": 16,
+          "end_hour": 18
+        },
+        "confidence": 0.65,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "Forecast peak 84,200 MW vs month-to-date peak 83,100 MW",
+            "source": "get_forecast: 16:00 forecast"
+          },
+          {
+            "claim": "3 of 4 similar past days set the month's peak",
+            "source": "find_similar_days: k=4"
+          },
+          {
+            "claim": "Curtailing 2 hours costs about $400",
+            "source": "get_curtail_cost: window 16 to 18"
+          }
+        ],
+        "objection_responses": [
+          {
+            "objection": "Confidence 0.8 is higher than the evidence supports",
+            "response": "accept",
+            "reason": "Wind ramp after 15:00 is a real counter-signal; lowered to 0.65"
+          }
+        ]
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 1,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 1
+      },
+      "failures": []
+    }
+  ]
+}

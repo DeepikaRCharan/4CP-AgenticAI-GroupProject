@@ -136,9 +136,9 @@ def test_missing_credentials_name_the_variables_not_values():
     assert "someone@example.com" not in msg
 
 
-def test_env_example_names_get_a_hint():
+def test_old_env_names_get_a_rename_hint():
     env = {"ERCOT_USERNAME": "u", "ERCOT_PASSWORD": "p", "ERCOT_SUBSCRIPTION_KEY": "k"}
-    with pytest.raises(MissingCredentialsError, match=".env.example"):
+    with pytest.raises(MissingCredentialsError, match="older names .* rename them to ERCOT_API_USERNAME"):
         check_ercot_credentials(env)
 
 
