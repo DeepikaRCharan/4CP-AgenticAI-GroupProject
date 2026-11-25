@@ -511,7 +511,7 @@ def _clean(text: str) -> str:
 
 def _display(p) -> str:
     p = Path(os.path.abspath(p))
-    return str(p.relative_to(REPO_ROOT)) if p.is_relative_to(REPO_ROOT) else _clean(str(p))
+    return p.relative_to(REPO_ROOT).as_posix() if p.is_relative_to(REPO_ROOT) else _clean(str(p))
 
 
 def _csv(df: pd.DataFrame) -> bytes:
