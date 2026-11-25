@@ -316,8 +316,9 @@ Learn-stage entries use the IDs INC-L01 and up (discovered) and INC-L101 and up 
 - **What we expected:** Misses from low probability on peak days.
 - **What happened:** 6 of the 7 missed official peaks are labelled `capped`: the monthly limit of 3 curtail days was already used on false alarms earlier in the month, so the decision on the peak day was `stand_by`. A blocked window would have hit in each of the six. The seventh miss is 2024-06-30 (`no_action`, p 0.15).
 - **What the system showed:** `peak_outcomes.csv` and the terminal MISSES block list each day as `capped` with "blocked window … would have hit". Net at $200/MWh is −$10,000 (2023), +$6,400 (2024), −$3,600 total; perfect foresight would net $117,200.
-- **What we changed:** Nothing yet. For the team: whether a baseline that skips day 1 or alerts less often keeps cap days for the peak (planned second baseline).
-- **How we know:** `learn/runs/baseline-2023-2024/scorecard.csv` and `peak_outcomes.csv`.
+- **What we changed:** Nothing in the baseline rule. A second baseline, Baseline B (`--day1 skip`), tests whether skipping day 1 keeps cap days for the peak.
+- **Follow-up (2026-11-25):** Baseline B frees none of A's 6 capped peaks (`A_capped_peaks_not_capped_in_B` = 0 in `learn/runs/ab-2023-2024/ab_comparison.csv`). The curtail day B saves on day 1 goes to the next high-p day: B still uses all 3 curtail days in 7 of the 8 months, and saves 1 cap day in total (July 2024). B has 0 hits and nets −$17,400 at $200/MWh, against −$3,600 for A. So the cause is how often the rule alerts, not day 1.
+- **How we know:** `learn/runs/baseline-2023-2024/scorecard.csv` and `peak_outcomes.csv`; `learn/runs/ab-2023-2024/ab_comparison.csv`.
 
 ### Induced
 
