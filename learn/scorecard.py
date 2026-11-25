@@ -7,7 +7,9 @@ sha256 in run.json. This module reads no file and never imports decide.bench.
 
 - Charges avoided: ``charges_at_stake_per_peak_usd`` for every hit, a final
   curtail whose window covers the month's official 4CP interval (the label
-  learn.reconcile.classify gave).
+  learn.reconcile.classify gave), that holds under BOTH readings of ERCOT's
+  time. A convention-sensitive hit earns $0 and is counted in
+  hits_convention_sensitive.
 - Cost of curtailing: ``curtailable_mw`` x hours x ``curtail_cost_per_mwh`` for
   every FINAL curtail window: a hit, a false alarm or a peak-day curtail with
   the wrong window.
@@ -15,7 +17,7 @@ sha256 in run.json. This module reads no file and never imports decide.bench.
   a call the notice or the monthly cap blocked (run_backtest has already made it
   stand_by, so it has no window).
 - Lost savings: ``charges_at_stake_per_peak_usd`` for every official peak not
-  hit, unscored and unsupplied peaks included. Shown beside net dollars and
+  credited, unscored and unsupplied peaks and convention-sensitive hits included. Shown beside net dollars and
   never subtracted from them.
 
 ``day_dollars`` is the per-row core. It needs only ``DAY_INPUT_COLUMNS``, so it
@@ -50,7 +52,7 @@ FACILITY_FIELDS = (
 )
 """The facility fields the scorecard reads (decide/bench/facility.json)."""
 
-DAY_INPUT_COLUMNS = ["scored", "decision", "window_start", "window_end", "label"]
+DAY_INPUT_COLUMNS = ["scored", "decision", "window_start", "window_end", "label", "convention_sensitive"]
 DAY_COLUMNS = ["charges_avoided", "curtail_cost", "net_dollars"]
 
 SCORECARD_ROWS = ("run", "do_nothing", "perfect_foresight", "regret")
@@ -65,6 +67,7 @@ COUNT_COLUMNS = [
     "false_alarm_days",
     "curtail_days",
     "hours_curtailed",
+    "hits_convention_sensitive",  # hits under the run's reading only: counted in hits, credited $0
 ]
 
 PF_COLUMNS = ["day", "interval_time_published", "window_start", "window_end", "hours"]
@@ -127,15 +130,16 @@ def _sensitivity_costs(facility: Mapping[str, Any], sensitivity: Sequence[Mappin
 
 def day_dollars(rows: pd.DataFrame, facility: Mapping[str, Any]) -> pd.DataFrame:
     """``rows`` with charges_avoided, curtail_cost and net_dollars added, one value
-    per row (index kept). Only a scored, final curtail costs money; only a hit
-    saves it. Needs only DAY_INPUT_COLUMNS, so any subset of backtest rows works."""
+    per row (index kept), plus convention_sensitive_hit. Only a scored, final
+    curtail costs money; only a hit that holds under both readings saves it. Needs
+    only DAY_INPUT_COLUMNS, so any subset of backtest rows works."""
     check_facility(facility)
     missing = [c for c in DAY_INPUT_COLUMNS if c not in rows.columns]
     if missing:
         raise ValueError(f"the rows lack column(s): {', '.join(missing)}")
     stake = float(facility["charges_at_stake_per_peak_usd"])
     rate = float(facility["curtailable_mw"]) * float(facility["curtail_cost_per_mwh"])
-    avoided, cost = [], []
+    avoided, cost, sensitive = [], [], []
     for idx, rec in zip(rows.index, rows[DAY_INPUT_COLUMNS].to_dict("records")):
         curtail = _true(rec["scored"]) and rec["decision"] == "curtail"
         is_hit = rec["label"] == "hit"
@@ -148,12 +152,15 @@ def day_dollars(rows: pd.DataFrame, facility: Mapping[str, Any]) -> pd.DataFrame
             hours = int(rec["window_end"]) - int(rec["window_start"])
             if hours <= 0:
                 raise ValueError(f"row {idx}: a curtail window must end after it starts")
-        avoided.append(stake if is_hit else 0.0)
+        flagged = is_hit and _true(rec["convention_sensitive"])
+        avoided.append(stake if is_hit and not flagged else 0.0)
         cost.append(round(rate * hours, 2))
+        sensitive.append(flagged)
     out = rows.copy()
     out["charges_avoided"] = avoided
     out["curtail_cost"] = cost
     out["net_dollars"] = [round(a - c, 2) for a, c in zip(avoided, cost)]
+    out["convention_sensitive_hit"] = sensitive
     return out
 
 
@@ -211,6 +218,7 @@ def _reference_rows(pf: pd.DataFrame) -> pd.DataFrame:
             "window_start": r["window_start"] if reached else None,
             "window_end": r["window_end"] if reached else None,
             "label": "hit" if reached else "miss",
+            "convention_sensitive": False,  # perfect_foresight_window needs a hit under both readings
         })
     return pd.DataFrame(rows, columns=["day", *DAY_INPUT_COLUMNS])
 
@@ -278,11 +286,13 @@ def _summer_rows(period: str, s: pd.Series, run: list[pd.DataFrame], ref: list[p
     stake = float(facility["charges_at_stake_per_peak_usd"])
     rate = float(facility["curtailable_mw"]) * float(facility["curtail_cost_per_mwh"])
     peaks, hits, hours = int(s["official_peaks"]), int(s["hits"]), int(s["hours_curtailed"])
+    sens = int(run[0]["convention_sensitive_hit"].sum())
+    credited = hits - sens
     avoided, cost = _total(run[0], "charges_avoided"), _total(run[0], "curtail_cost")
-    if avoided != round(hits * stake, 2) or cost != round(hours * rate, 2):
+    if avoided != round(credited * stake, 2) or cost != round(hours * rate, 2):
         raise ValueError(
             f"{period}: the per-day dollars (avoided {avoided}, cost {cost}) disagree with summarize "
-            f"({hits} hits, {hours} hours)"
+            f"({hits} hits, {sens} of them convention-sensitive, {hours} hours)"
         )
     ref_base = ref[0]
     ref_hits = int((ref_base["label"] == "hit").sum())
@@ -293,7 +303,8 @@ def _summer_rows(period: str, s: pd.Series, run: list[pd.DataFrame], ref: list[p
             "peaks": peaks, "hits": hits, "misses": peaks - hits,
             "peaks_unscored": int(s["peaks_unscored"]), "peaks_not_supplied": peaks - int(s["peaks_supplied"]),
             "false_alarm_days": int(s["false_alarms"]), "curtail_days": int(s["curtail_days"]),
-            "hours_curtailed": hours, **_money(run, costs, peaks - hits, stake),
+            "hours_curtailed": hours, "hits_convention_sensitive": sens,
+            **_money(run, costs, peaks - credited, stake),
         },
         "do_nothing": {
             "peaks": peaks, "hits": 0, "misses": peaks, **{c: 0 for c in COUNT_COLUMNS[3:]},
@@ -303,6 +314,7 @@ def _summer_rows(period: str, s: pd.Series, run: list[pd.DataFrame], ref: list[p
         "perfect_foresight": {
             "peaks": peaks, "hits": ref_hits, "misses": peaks - ref_hits, "peaks_unscored": 0, "peaks_not_supplied": 0,
             "false_alarm_days": 0, "curtail_days": ref_hits, "hours_curtailed": ref_hours,
+            "hits_convention_sensitive": 0,
             **_money(ref, costs, peaks - ref_hits, stake),
         },
     }

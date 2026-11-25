@@ -118,11 +118,13 @@ HONESTY_NOTE = (
 
 DOLLAR_NOTE = (
     "Dollar scoring (learn.scorecard, scorecard.csv): net dollars = charges avoided minus the cost of "
-    "curtailing. Charges avoided are charges_at_stake_per_peak_usd for every hit; the cost is "
+    "curtailing. Charges avoided are charges_at_stake_per_peak_usd for every hit that holds under both "
+    "readings of ERCOT's time (a convention-sensitive hit earns $0 and is counted in "
+    "hits_convention_sensitive); the cost is "
     "curtailable_mw x hours x curtail_cost_per_mwh for every final curtail window (hits, false alarms "
     "and wrong-window curtails). A miss, an unscored or unsupplied peak, stand_by, no_action and a "
     "notice- or cap-blocked call are $0. Lost savings (charges_at_stake_per_peak_usd for every official "
-    "peak not hit) are reported beside net dollars and never subtracted. The numbers come from "
+    "peak not credited) are reported beside net dollars and never subtracted. The numbers come from "
     "decide/bench/facility.json, which learn.run reads and passes in; run.json records its sha256, the "
     "values used and the sensitivity costs. The Blueprint's \"Miss one and they don't\" could be read as "
     "one miss losing the whole year's savings; the scorecard reads the facility's per-peak figure "

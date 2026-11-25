@@ -106,7 +106,8 @@ def test_the_comparison_shows_every_peak_and_both_runs_side_by_side(ab, tmp_path
     assert {"A_decision", "A_label", "B_decision", "B_label", "B_reason"} <= set(peaks.columns)
     assert list(table["period"]) == ["2023-07", "2024-07", "2023 summer", "2024 summer", "total"]
     total = table.set_index("period").loc["total"]
-    for k in ("curtail_days", "capped_days", "false_alarm_days", "hits", "net_dollars", "net_at_100", "net_at_400"):
+    for k in ("curtail_days", "capped_days", "false_alarm_days", "hits", "hits_convention_sensitive",
+              "net_dollars", "net_at_100", "net_at_400"):
         assert f"A_{k}" in table.columns and f"B_{k}" in table.columns
     assert total["cap_days_saved"] == total["A_curtail_days"] - total["B_curtail_days"]
     bt_b = pd.read_csv(b / "backtest.csv")
@@ -138,6 +139,14 @@ def test_the_comparison_refuses_an_edited_scorecard(ab):
     card.loc[(card["row"] == "run") & (card["period"] == "total"), "net_dollars"] += 1
     card.to_csv(b / "scorecard.csv", index=False)
     with pytest.raises(ValueError, match="scorecard.csv"):
+        compare_runs(a, b)
+
+
+def test_the_comparison_refuses_a_scorecard_without_the_convention_sensitive_column(ab):
+    a, b = ab
+    card = pd.read_csv(b / "scorecard.csv").drop(columns="hits_convention_sensitive")
+    card.to_csv(b / "scorecard.csv", index=False)
+    with pytest.raises(ValueError, match="lacks hits_convention_sensitive; rerun learn.run"):
         compare_runs(a, b)
 
 

@@ -33,8 +33,8 @@ from sense.config import REPO_ROOT
 
 DEFAULT_OUT = REPO_ROOT / "learn" / "runs" / "ab-2023-2024"
 SAME = ("summers", "days", "convention", "calibration", "max_curtail_days_per_month")
-STATS = ("curtail_days", "capped_days", "false_alarm_days", "hits", "hours_curtailed")
-SCORECARD_CHECKED = ("curtail_days", "false_alarm_days", "hits", "hours_curtailed")
+STATS = ("curtail_days", "capped_days", "false_alarm_days", "hits", "hits_convention_sensitive", "hours_curtailed")
+SCORECARD_CHECKED = ("curtail_days", "false_alarm_days", "hits", "hits_convention_sensitive", "hours_curtailed")
 
 
 def _window(start, end) -> str | None:
@@ -73,7 +73,9 @@ def _priced(run: dict) -> tuple[pd.DataFrame, list[str]]:
     bt = run["bt"].copy()
     names = ["net_dollars", *(net_at(c) for c in costs[1:])]
     for name, cost in zip(names, costs):
-        bt[name] = day_dollars(bt, {**base, "curtail_cost_per_mwh": cost})["net_dollars"]
+        priced = day_dollars(bt, {**base, "curtail_cost_per_mwh": cost})
+        bt[name] = priced["net_dollars"]
+    bt["convention_sensitive_hit"] = priced["convention_sensitive_hit"]
     bt["month"] = [f"{d:%Y-%m}" for d in bt["day"]]
     bt["summer"] = [f"{d.year} summer" for d in bt["day"]]
     return bt, names
@@ -86,6 +88,7 @@ def _stats(part: pd.DataFrame, money: list[str]) -> dict:
         "capped_days": int(part["cap_applied"].map(_true).sum()),
         "false_alarm_days": int((part["label"] == "false_alarm").sum()),
         "hits": int((part["label"] == "hit").sum()),
+        "hits_convention_sensitive": int(part["convention_sensitive_hit"].sum()),
         "hours_curtailed": int((part["window_end"] - part["window_start"])[curtail].sum()),
     }
     out.update({m: round(float(part[m].sum()), 2) for m in money})
@@ -94,6 +97,9 @@ def _stats(part: pd.DataFrame, money: list[str]) -> dict:
 
 def _check_scorecard(run: dict, by_period: dict[str, dict], money: list[str]) -> None:
     card = run["card"][run["card"]["row"] == "run"].set_index("period")
+    missing = [c for c in (*SCORECARD_CHECKED, *money) if c not in card.columns]
+    if missing:
+        raise ValueError(f"{run['folder']}/scorecard.csv lacks {', '.join(missing)}; rerun learn.run for that folder")
     for period, s in by_period.items():
         for col in (*SCORECARD_CHECKED, *money):
             if float(card.loc[period, col]) != float(s[col]):

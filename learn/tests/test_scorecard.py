@@ -4,6 +4,7 @@ the real official 4CP table (sense/reference) and the committed baseline run
 (learn/runs/baseline-2023-2024). No replay, no data loading."""
 
 import ast
+import io
 from datetime import date
 from pathlib import Path
 
@@ -92,15 +93,58 @@ def test_blocked_unscored_stand_by_and_no_action_rows_cost_nothing():
     assert _dollars(rows) == [ZERO] * 5
 
 
-def test_day_dollars_works_on_a_subset_with_only_its_five_columns():
+def test_day_dollars_works_on_a_subset_with_only_its_six_columns():
     full = _df([hit(peak(2024, 6)), curtail(date(2024, 6, 3), (14, 19)), no_action(date(2024, 6, 4))])
     subset = full.iloc[[0, 1]][DAY_INPUT_COLUMNS]
     out = day_dollars(subset, FAC)
-    assert list(out.columns) == [*DAY_INPUT_COLUMNS, *DAY_COLUMNS]
+    assert list(out.columns) == [*DAY_INPUT_COLUMNS, *DAY_COLUMNS, "convention_sensitive_hit"]
     assert list(out["net_dollars"]) == [14600.0, -1000.0]
     assert list(out.index) == [0, 1]
     with pytest.raises(ValueError, match="window_end"):
         day_dollars(subset.drop(columns="window_end"), FAC)
+    with pytest.raises(ValueError, match="convention_sensitive"):
+        day_dollars(subset.drop(columns="convention_sensitive"), FAC)
+
+
+def _sensitive_hit(day: date) -> dict:
+    """A 16-17 curtail on a SYNTHETIC 17:00 peak: a hit under "end" (16:45), a miss under "start" (17:00)."""
+    row = _row(day, "curtail", (16, 17))
+    assert row["label"] == "hit" and row["convention_sensitive"]
+    return row
+
+
+def test_a_convention_sensitive_hit_earns_nothing_and_is_flagged():
+    out = day_dollars(_df([_sensitive_hit(peak(2024, 6)), hit(peak(2024, 7))]), FAC)
+    assert out[DAY_COLUMNS].to_dict("records") == [
+        {"charges_avoided": 0.0, "curtail_cost": 200.0, "net_dollars": -200.0},
+        {"charges_avoided": 15000.0, "curtail_cost": 400.0, "net_dollars": 14600.0},
+    ]
+    assert list(out["convention_sensitive_hit"]) == [True, False]
+
+
+def test_the_scorecard_counts_a_convention_sensitive_hit_but_credits_nothing(cfg):
+    card = _card(_season(2024, [_sensitive_hit(peak(2024, 6))]), cfg=cfg)
+    run = _get(card, "2024 summer", "run")
+    assert (run["hits"], run["hits_convention_sensitive"], run["misses"]) == (4, 1, 0)
+    assert (run["charges_avoided"], run["lost_savings"]) == (45000.0, 15000.0)  # credited 3; avoided + lost = 4 peaks
+    for row in ("do_nothing", "perfect_foresight"):
+        assert _get(card, "2024 summer", row)["hits_convention_sensitive"] == 0
+    assert _get(card, "total", "run")["hits_convention_sensitive"] == 1
+
+
+def test_the_summarize_cross_check_catches_a_credited_convention_sensitive_hit(cfg, monkeypatch):
+    real = learn.scorecard.day_dollars
+
+    def credits_it(rows, facility):
+        out = real(rows, facility)
+        flagged = out["convention_sensitive_hit"].to_numpy()
+        out.loc[flagged, "charges_avoided"] = facility["charges_at_stake_per_peak_usd"]
+        out["net_dollars"] = (out["charges_avoided"] - out["curtail_cost"]).round(2)
+        return out
+
+    monkeypatch.setattr(learn.scorecard, "day_dollars", credits_it)
+    with pytest.raises(ValueError, match="1 of them convention-sensitive"):
+        _card(_season(2024, [_sensitive_hit(peak(2024, 6))]), cfg=cfg)
 
 
 def test_day_dollars_refuses_rows_it_cannot_price():
@@ -285,6 +329,20 @@ def test_per_day_sums_equal_summarizes_hits_and_hours_on_synthetic_rows(cfg):
         d = dollars[[r["day"].year == year for r in rows]]
         assert int((d["charges_avoided"] > 0).sum()) == totals.loc[f"{year} summer", "hits"]
         assert d["curtail_cost"].sum() == totals.loc[f"{year} summer", "hours_curtailed"] * 200
+
+
+def test_the_committed_baseline_scorecard_numbers_do_not_change():
+    """The committed backtest.csv, rescored without any replay: every column the
+    committed scorecard.csv has is unchanged, and the new one is 0 (A has no
+    convention-sensitive day)."""
+    bt = pd.read_csv(BASELINE / "backtest.csv")
+    assert not bt["convention_sensitive"].any()
+    bt["day"] = pd.to_datetime(bt["day"]).dt.date
+    card = scorecard(bt, load_4cp(), SenseConfig(), "end", FAC, SENS)
+    committed = pd.read_csv(BASELINE / "scorecard.csv")
+    fresh = pd.read_csv(io.BytesIO(card.to_csv(index=False).encode()))
+    pd.testing.assert_frame_equal(fresh[list(committed.columns)], committed)
+    assert (card.loc[card["row"] != "regret", "hits_convention_sensitive"] == 0).all()
 
 
 def test_the_committed_baseline_rows_give_the_hand_checked_dollars():

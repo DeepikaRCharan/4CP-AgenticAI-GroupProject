@@ -24,7 +24,7 @@ From the repo root, with the project's `.venv`:
 
 ## Dollars
 
-Net dollars = charges avoided minus the cost of curtailing. A hit earns the facility's charges at stake per peak; every final curtail window costs curtailable MW x hours x cost per MWh. Misses, stand_by, no_action and blocked calls are $0. "Lost savings" (per official peak not hit) are reported but never subtracted. The scorecard also shows do-nothing, perfect foresight and regret, and net at the sensitivity costs ($100 and $400 per MWh).
+Net dollars = charges avoided minus the cost of curtailing. A hit earns the facility's charges at stake per peak only if it holds under both readings of ERCOT's time; a convention-sensitive hit earns $0 and is counted in `hits_convention_sensitive` (0 in the committed run). Every final curtail window costs curtailable MW x hours x cost per MWh. Misses, stand_by, no_action and blocked calls are $0. "Lost savings" (per official peak not credited) are reported but never subtracted. The scorecard also shows do-nothing, perfect foresight and regret, and net at the sensitivity costs ($100 and $400 per MWh).
 
 Committed baseline, 2023-24 at $200 per MWh: net -$3,600 (2023 -$10,000, 2024 +$6,400); perfect foresight $117,200; do nothing $0. See `learn/runs/baseline-2023-2024/scorecard.csv`.
 
