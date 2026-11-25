@@ -42,7 +42,10 @@ import pandas as pd
 import pydantic
 
 from decide.bench.tools import FACILITY_PATH, cost_sensitivity_facilities, load_facility
-from learn.backtest import DOLLAR_NOTE, LIMITATIONS, MAX_CURTAIL_DAYS_PER_MONTH, Policy, _peaks_by_month, baseline_policy, run_backtest
+from learn.backtest import (
+    DOLLAR_NOTE, LIMITATIONS, MAX_CURTAIL_DAYS_PER_MONTH, Policy, _peaks_by_month, baseline_b_policy, baseline_policy,
+    run_backtest,
+)
 from learn.calibration import HOLDOUT_FIRST_YEAR, Calibration, check_calibration, leave_one_summer_out_calibrations, refuse_holdout_rows
 from learn.outcome import Convention
 from learn.reconcile import classify
@@ -62,6 +65,9 @@ MARKER = "run.incomplete"
 KNOWN_FILES = (*OUTPUT_FILES, RUN_JSON, MARKER)
 DEFAULT_DATA = REPO_ROOT / "data" / "backtest"
 DEFAULT_OUT = REPO_ROOT / "learn" / "runs" / "baseline-2023-2024"
+DEFAULT_OUT_B = REPO_ROOT / "learn" / "runs" / "baseline-b-2023-2024"
+DAY1_CHOICES = {"run": (baseline_policy, DEFAULT_OUT), "skip": (baseline_b_policy, DEFAULT_OUT_B)}
+"""--day1: "run" is Baseline A (the default), "skip" is Baseline B (no action on day 1)."""
 DEFAULT_SUMMERS = (2023, 2024)
 EVAL_CASES = REPO_ROOT / "learn" / "eval_cases.csv"
 COST = "no API calls, $0"
@@ -778,16 +784,26 @@ def _path(arg: str) -> Path:
     return Path(os.path.abspath(arg))
 
 
+def day1_choice(day1: str, out: str | None) -> tuple[Policy, str]:
+    """The policy for --day1 and the run folder: --out if given, else that choice's default."""
+    policy, default_out = DAY1_CHOICES[day1]
+    return policy, str(default_out) if out is None else out
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m learn.run", description=__doc__.split("\n\n")[0])
     p.add_argument("--data", default=str(DEFAULT_DATA), help="processed data folder (default: data/backtest)")
     p.add_argument("--summers", type=int, nargs="+", default=list(DEFAULT_SUMMERS), help="exactly two summers (default: 2023 2024)")
-    p.add_argument("--out", default=str(DEFAULT_OUT), help="run folder (default: learn/runs/baseline-2023-2024)")
+    p.add_argument("--out", default=None,
+                   help="run folder (default: learn/runs/baseline-2023-2024, or learn/runs/baseline-b-2023-2024 with --day1 skip)")
+    p.add_argument("--day1", choices=sorted(DAY1_CHOICES), default="run",
+                   help="day 1 of each month: run the baseline rule (Baseline A, default) or skip it with no_action (Baseline B)")
     p.add_argument("--overwrite", action="store_true", help="replace a recognized earlier run in --out")
     p.add_argument("--convention", choices=["end", "start"], default="end", help="reading of ERCOT's 4CP time (default: end)")
     p.add_argument("--with-honesty", type=int, default=0, metavar="N", help="also run the honesty check on N sample days (adds minutes)")
     raw = sys.argv[1:] if argv is None else list(argv)
     args = p.parse_args(raw)
+    policy, out = day1_choice(args.day1, args.out)
     started = time.monotonic()
     try:
         cfg = SenseConfig()  # defaults only: no environment variables are read
@@ -797,7 +813,7 @@ def main(argv=None) -> int:
         if len(summers) != 2:
             raise RunRefused("leave-one-summer-out needs exactly two summers")
         data_dir = _path(args.data)
-        preflight(args.out, args.overwrite)  # full folder checks BEFORE loading data or calibrating
+        preflight(out, args.overwrite)  # full folder checks BEFORE loading data or calibrating
         manifest = check_manifest(data_dir)
         print(f"loading {_display(data_dir)}")
         data = SenseData.load(data_dir)
@@ -819,7 +835,7 @@ def main(argv=None) -> int:
             peak_days = list(_peak_days(fourcp, summers, cfg).values())
             honesty_days = pick_honesty_days(days, peak_days, args.with_honesty)
         result = run_full_backtest(
-            data, fourcp, days, cfg, cals, args.out, convention=args.convention, honesty_days=honesty_days,
+            data, fourcp, days, cfg, cals, out, policy=policy, convention=args.convention, honesty_days=honesty_days,
             overwrite=args.overwrite, command=" ".join(["python -m learn.run", *map(shlex.quote, raw)]),
             data_dir=data_dir, manifest=manifest,
         )

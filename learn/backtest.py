@@ -309,6 +309,33 @@ this month by the days supplied, before this day) into the day's call.
 one; an agent policy forwards ``events_used``, for example to
 ``ReplayData.toolbox_at(ts, events_used_this_month=events_used)``."""
 
+
+def skip_day_one(policy: Policy) -> Policy:
+    """``policy`` with day 1 of every month replaced by no_action, with a reason.
+
+    Day 1's decision scan has no month-to-date peak yet, so Sense sets p = 1.0 by
+    rule (method "no-month-peak") and the baseline always alerts. This is a policy
+    rule, so it runs before run_backtest's hard checks: a no_action call is never
+    notice-blocked and uses no curtail day against the monthly cap. An unscored
+    day 1 stays unscored. Every other day gets ``policy``'s call, unchanged."""
+
+    def skip(result: RiskResult | None, unscored_reason: str | None, events_used: int) -> DayCall:
+        if result is not None and result.record.timestamp.astimezone(CT).day == 1:
+            why = ("no month-to-date peak yet, so p = 1.0 by rule, not a forecast"
+                   if result.method == "no-month-peak"
+                   else f"p = {result.record.peak_probability:.2f} ({result.method})")
+            return DayCall(scored=True, decision="no_action",
+                           reason=f"day 1 skipped (Baseline B): {why}; no curtail day used")
+        return policy(result, unscored_reason, events_used)
+
+    skip.__name__ = f"{getattr(policy, '__name__', type(policy).__name__)}_skip_day1"
+    return skip
+
+
+baseline_b_policy = skip_day_one(baseline_policy)
+"""Baseline B: the baseline rule, with no action on day 1 of every month.
+run.json records it as policy "baseline_policy_skip_day1"."""
+
 BACKTEST_COLUMNS: list[str] = [
     "day",
     "as_of",
