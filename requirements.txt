@@ -1,8 +1,30 @@
-pydantic>=2
-tzdata
-pytest
-pandas
-numpy
-requests
-openpyxl
-gridstatus
+# Python 3.12 (see .python-version). Install: pip install -r requirements.txt
+# Top-level packages are pinned so every laptop, CI and Streamlit Cloud match.
+
+# Schemas, time zones, tests
+pydantic==2.14.3
+tzdata==2026.6
+pytest==9.2.0
+
+# Sense: ERCOT and weather data, 4CP reference workbook
+pandas==2.3.3          # gridstatus requires pandas ~=2.2
+numpy==2.5.4
+requests==2.34.2
+openpyxl==3.1.5
+gridstatus==0.37.0
+
+# Risk model (ML score alongside the baseline rule)
+scikit-learn==1.9.1
+
+# Decide and Learn: agents, orchestration, tool servers
+anthropic==2.6.0
+langgraph==1.2.20
+mcp==1.30.0
+langchain-mcp-adapters==0.3.2
+python-dotenv==1.2.4
+
+# Knowledge server (RAG)
+chromadb==1.5.9
+
+# Dashboard and hosting
+streamlit==1.67.0

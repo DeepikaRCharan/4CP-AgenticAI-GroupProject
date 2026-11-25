@@ -26,7 +26,12 @@ what we changed, how we know it worked.
   any network call, names the missing ones, and says when it sees the
   `.env.example` names instead. `.env.example` itself was **not** edited: it
   belongs to the team, so this is raised in the PR.
-- **How we know it worked:** INC-103 and INC-103b below; `test_env_example_names_get_a_hint`.
+- **Closed (2026-11-23, PR #15):** with the team's agreement (Abdullah's review),
+  `.env.example` now lists `ERCOT_API_USERNAME`, `ERCOT_API_PASSWORD` and
+  `ERCOT_PUBLIC_API_SUBSCRIPTION_KEY`, the names gridstatus reads. The hint in
+  `sense/credentials.py` stays, for anyone whose `.env` still has the old names.
+- **How we know it worked:** INC-103 and INC-103b below; `test_old_env_names_get_a_rename_hint`
+  (named `test_env_example_names_get_a_hint` before #17).
 
 #### INC-002 · Open-Meteo shifts summer hours by one when asked for Central time (2026-11-03)
 - **What we did:** Pulled Dallas temperatures for 2023-06-15 with
