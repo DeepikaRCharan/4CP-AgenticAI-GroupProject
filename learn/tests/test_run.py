@@ -1,6 +1,7 @@
 """Step 8: python -m learn.run and run_full_backtest. All data SYNTHETIC: two short
 summers (1-12 July 2023 and 2024); the real-data run is not part of these tests."""
 
+import csv
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ import pandas as pd
 import pytest
 
 import learn.run
+import learn.scorecard
 from decide.bench.tools import FACILITY_PATH, cost_sensitivity_facilities, load_facility
 from learn.backtest import BACKTEST_COLUMNS, LIMITATIONS, run_backtest
 from learn.calibration import Calibration, leave_one_summer_out_calibrations
@@ -309,6 +311,62 @@ def test_h_a_curtail_case_agrees_only_if_its_window_covers_the_required_hours(tm
     assert out.loc[case_id, "agree"] == agree
     assert out.loc[case_id, "window_ok"] == agree
     assert out.loc[case_id, "required_hours"] == ("16, 17" if case_id == "P1" else "17")
+
+
+def test_h_a_stand_by_row_carrying_a_window_has_window_ok_false(tmp_path):
+    """A blocked or downgraded call may keep its window; it still does not cover the
+    peak. window_ok and agree are False, the same as grade_call."""
+    from decide.bench.grading import grade_call
+
+    cases = tmp_path / "cases.csv"
+    cases.write_text(
+        "case_id,day,type,expected_decision,must_include_hour_end,must_include_hour_start,hour_depends_on_convention,reason\n"
+        "P1,2024-07-15,peak,curtail,16,17,true,SYNTHETIC convention-dependent\n"
+    )
+    case = next(csv.DictReader(cases.open()))
+    for decision in ("stand_by", "no_action"):
+        out = eval_cases(_df([_row(date(2024, 7, 15), decision, (16, 18))]), cases).set_index("case_id")
+        assert out.loc["P1", "window_start"] == 16 and out.loc["P1", "window_end"] == 18
+        assert out.loc["P1", "window_ok"] == False and out.loc["P1", "agree"] == False  # noqa: E712
+        g = grade_call({"decision": decision, "window": {"start_hour": 16, "end_hour": 18}, "confidence": 0.5,
+                        "dollars_at_stake": 0.0, "evidence": []}, case)
+        assert (g["window_ok"], g["agrees"]) == (out.loc["P1", "window_ok"], out.loc["P1", "agree"])
+
+
+def _m3(monkeypatch):
+    """Mutation M3 from docs/incident_log.md: each missed peak also subtracts the stake
+    from net_dollars, leaving charges avoided and curtailment cost unchanged."""
+    real = learn.scorecard.day_dollars
+
+    def mutated(rows, facility):
+        out = real(rows, facility)
+        miss = (out["label"] == "miss").to_numpy()
+        out.loc[miss, "net_dollars"] = out.loc[miss, "net_dollars"] - float(facility["charges_at_stake_per_peak_usd"])
+        return out
+
+    monkeypatch.setattr(learn.scorecard, "day_dollars", mutated)
+
+
+def test_the_scorecard_refuses_a_net_that_is_not_avoided_minus_cost(data, cals, cfg, tmp_path, cases_file, monkeypatch):
+    res = _run(data, cals, cfg, tmp_path / "clean", cases_file)
+    assert (res.backtest["label"] == "miss").any()  # the mutation has a row to act on
+    _m3(monkeypatch)
+    with pytest.raises(ValueError, match=r"run at \$200/MWh: .* has net_dollars .* minus curtailment cost"):
+        _run(data, cals, cfg, tmp_path / "m3", cases_file)
+
+
+def test_the_net_check_covers_perfect_foresight_too(data, cals, cfg, tmp_path, cases_file, monkeypatch):
+    real = learn.scorecard.day_dollars
+
+    def pf_only(rows, facility):
+        out = real(rows, facility)
+        if "as_of" not in rows.columns:  # perfect-foresight rows (_reference_rows) have no as_of
+            out["net_dollars"] = out["net_dollars"] + 1.0
+        return out
+
+    monkeypatch.setattr(learn.scorecard, "day_dollars", pf_only)
+    with pytest.raises(ValueError, match="perfect foresight at"):
+        _run(data, cals, cfg, tmp_path / "pf", cases_file)
 
 
 # ---------------------------------------------------------------- (i), (j) command line

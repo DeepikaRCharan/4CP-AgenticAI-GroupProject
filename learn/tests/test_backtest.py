@@ -146,6 +146,11 @@ def test_the_dollar_note_is_a_limitation_names_its_source_and_keeps_no_second_co
         assert number not in DOLLAR_NOTE, number
 
 
+def test_the_dollar_note_flags_day_1_calls_and_the_retrospective_2023_summer():
+    assert "day-1" in DOLLAR_NOTE and "p = 1.0 by rule" in DOLLAR_NOTE
+    assert "2023 dollars are a retrospective check" in DOLLAR_NOTE and "CALIBRATION_NOTE" in DOLLAR_NOTE
+
+
 # ---------------------------------------------------------------- replay_day
 
 

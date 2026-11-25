@@ -28,6 +28,11 @@ Net dollars = charges avoided minus the cost of curtailing. A hit earns the faci
 
 Committed baseline, 2023-24 at $200 per MWh: net -$3,600 (2023 -$10,000, 2024 +$6,400); perfect foresight $117,200; do nothing $0. See `learn/runs/baseline-2023-2024/scorecard.csv`.
 
+Read these numbers with two caveats:
+
+- **The only hit is a day-1 call.** 2024-07-01 is the baseline's one hit, so all $15,000 of charges avoided come from it. On day 1 there is no month-to-date peak yet, so Sense gives p = 1.0 by rule and the baseline curtails (window 14-19); it is not a forecast. Day-1 calls are 8 of the 24 curtail days and 32 of the 93 curtail hours; the other seven are false alarms.
+- **2023 is retrospective.** 2023 days are scored with 2024's calibration, which comes later than them (CLAUDE.md, #19), so the 2023 numbers are a retrospective check. Only 2024 is a forward-time test.
+
 ## Test it
 
     .venv/bin/python -m pytest -q learn

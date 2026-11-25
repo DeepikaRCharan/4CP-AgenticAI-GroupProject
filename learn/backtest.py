@@ -68,7 +68,7 @@ A hard check in ``run_backtest``; one curtail day is one day, whatever its windo
 NOTICE_HOURS = 2
 """Facility assumption: a curtailment needs this many whole hours' notice. A hard
 check in ``run_backtest``, run before the cap. The same arithmetic as the
-orchestrator's draft check (decide/checks.py on the atang branch:
+orchestrator's draft check (decide/checks.py, #15:
 start_hour >= current_hour + notice_hours) and docs/code_checks.md; that check
 refuses an agent draft, this one blocks a final call."""
 
@@ -129,7 +129,10 @@ DOLLAR_NOTE = (
     "instead, so each covered peak saves its own share. Perfect foresight is the shortest whole-hour "
     "window, starting at least NOTICE_HOURS after the peak day's first scan, that covers the peak under "
     "both readings of ERCOT's time (the evaluation cases' conservative rule); regret is perfect "
-    "foresight minus this run."
+    "foresight minus this run. A day-1 scan has no month-to-date peak, so Sense sets p = 1.0 by rule "
+    "(method no-month-peak) and the baseline rule alerts: a day-1 hit comes from that rule, not from a "
+    "forecast, so report it separately. 2023 dollars are a retrospective check, not a forward-time test: "
+    "2023 days use 2024's calibration (see CALIBRATION_NOTE); only 2024 dollars are forward."
 )
 
 LIMITATIONS: tuple[str, ...] = (

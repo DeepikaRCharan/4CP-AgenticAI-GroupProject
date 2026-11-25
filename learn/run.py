@@ -242,7 +242,8 @@ def _covers(rec: Mapping, hours: list[int]) -> bool:
 def eval_cases(df: pd.DataFrame, path: Path = EVAL_CASES) -> pd.DataFrame:
     """The evaluation cases against the baseline's calls from this run.
     curtail cases: agree only if the decision is curtail AND the final window covers
-    every required hour (window_ok). no_action cases: no_action or stand_by agrees."""
+    every required hour (window_ok, False for any other decision, as in grade_call).
+    no_action cases: no_action or stand_by agrees."""
     with Path(path).open(newline="") as f:
         cases = list(csv.DictReader(f))
     by_day = {rec["day"]: rec for rec in df.to_dict("records")}
@@ -262,8 +263,8 @@ def eval_cases(df: pd.DataFrame, path: Path = EVAL_CASES) -> pd.DataFrame:
             decision = rec["decision"]
             row.update(decision=decision, label=rec["label"], window_start=rec["window_start"], window_end=rec["window_end"])
             if c["expected_decision"] == "curtail":
-                ok = _covers(rec, hours)
-                row.update(window_ok=ok, agree=decision == "curtail" and ok)
+                ok = decision == "curtail" and _covers(rec, hours)
+                row.update(window_ok=ok, agree=ok)
                 if decision == "curtail" and not ok:
                     row["note"] = f"window misses required hour(s) {row['required_hours']}"
             else:

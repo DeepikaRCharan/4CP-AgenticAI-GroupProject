@@ -253,8 +253,28 @@ def _money(parts: list[pd.DataFrame], costs: list[float], missed: int, stake: fl
     }
 
 
+def _check_net(period: str, name: str, parts: list[pd.DataFrame], costs: list[float],
+               facility: Mapping[str, Any]) -> None:
+    """Every day's net_dollars is its charges avoided minus its curtailment cost, for
+    the base facility and each sensitivity cost (the net_at_* columns are summed
+    from these daily values, so a wrong net would otherwise reach them unchecked)."""
+    for cost_per_mwh, d in zip([float(facility["curtail_cost_per_mwh"]), *costs], parts):
+        expected = (d["charges_avoided"] - d["curtail_cost"]).round(2)
+        bad = d.index[d["net_dollars"].round(2) != expected]
+        if len(bad):
+            i = bad[0]
+            day = d.loc[i, "day"] if "day" in d.columns else i
+            raise ValueError(
+                f"{period} {name} at ${cost_per_mwh:g}/MWh: {day} has net_dollars {d.loc[i, 'net_dollars']}, but "
+                f"charges avoided {d.loc[i, 'charges_avoided']} minus curtailment cost {d.loc[i, 'curtail_cost']} "
+                f"is {expected[i]}"
+            )
+
+
 def _summer_rows(period: str, s: pd.Series, run: list[pd.DataFrame], ref: list[pd.DataFrame],
                  costs: list[float], facility: Mapping[str, Any]) -> dict[str, dict]:
+    _check_net(period, "run", run, costs, facility)
+    _check_net(period, "perfect foresight", ref, costs, facility)
     stake = float(facility["charges_at_stake_per_peak_usd"])
     rate = float(facility["curtailable_mw"]) * float(facility["curtail_cost_per_mwh"])
     peaks, hits, hours = int(s["official_peaks"]), int(s["hits"]), int(s["hours_curtailed"])
@@ -332,7 +352,8 @@ def scorecard(
     table; ``convention`` the reading ``bt`` was labelled with (checked row by
     row). ``facility`` and the ``sensitivity`` facilities (same facility, other
     curtailment costs) are passed in by the caller. Counts come from
-    ``summarize``; dollars from ``day_dollars``, and the two must agree.
+    ``summarize``; dollars from ``day_dollars``, and the two must agree; each
+    day's net must be its charges avoided minus its cost (run and perfect foresight).
     "misses" is peaks - hits, so unscored and unsupplied peaks count as missed
     and in lost_savings; period_days_complete says when a period is partial
     (see ``incomplete_warnings``)."""
