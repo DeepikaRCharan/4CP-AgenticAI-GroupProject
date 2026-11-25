@@ -1,0 +1,356 @@
+{
+  "case_id": "E05",
+  "scan_label": "D0 07:00",
+  "outcome": "approved",
+  "case": {
+    "case_id": "E05",
+    "created_at": "2023-06-05T07:00:00-05:00",
+    "operating_day": "2023-06-05",
+    "risk_record": {
+      "timestamp": "2023-06-05T07:00:00-05:00",
+      "peak_probability": 0.0021,
+      "likely_window": {
+        "start_hour": 14,
+        "end_hour": 17
+      },
+      "top_drivers": [
+        "Forecast peak 62,543 MW at 15:00 vs month-to-date peak 67,530 MW (-4,987 MW, -7.4%)",
+        "Forecast net load peak 51,283 MW at 15:00 (wind 3,009 MW, solar 8,251 MW at the load peak)",
+        "Temperature forecast at 15:00: Austin 90\u00c2\u00b0F, Dallas 87\u00c2\u00b0F, Houston 88\u00c2\u00b0F, San Antonio 83\u00c2\u00b0F"
+      ],
+      "baseline_alert": false
+    },
+    "call": {
+      "decision": "no_action",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 17
+      },
+      "confidence": 0.85,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The risk model gives today a 0.21% chance (0.0021) of setting the June peak. Its baseline alert is off, and it puts the likely window at 14:00-17:00.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "ERCOT's 06:30 forecast has today's load peaking at 62,543 MW at 15:00. The June peak so far is 67,530 MW, set at D-3 16:00, so today's forecast peak is about 4,987 MW (7.4%) lower.",
+          "source": "get_forecast; get_month_peak"
+        },
+        {
+          "claim": "From 14:00 to 17:00, forecast load runs between 61,965 and 62,543 MW. No hour comes closer than about 5,000 MW to the June peak.",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "The model assumes a forecast-error standard deviation of about 1,969 MW and a bias of -657 MW. On those numbers, today would need an error of about 2.5 standard deviations to set the peak. Caveat: these error figures were calibrated on a different summer, so the 0.21% is a rough estimate. Even so, the gap is wide enough that the call does not change.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "Solar is forecast at 8,251 MW at 15:00, which keeps net load near 51,283 MW when load peaks.",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "If today did set the June 4CP, $15,000 in transmission charges would be at stake. Curtailing 14:00-17:00 would cost $600. All 3 curtailment events are still available this month, and none have been used.",
+          "source": "get_curtail_cost(14,17)"
+        },
+        {
+          "claim": "Only 4 days of June are complete, so the June peak so far is an early benchmark and later days will likely beat it. Today's forecast still falls well short of it.",
+          "source": "get_month_peak"
+        },
+        {
+          "claim": "Data caveat: no 15-minute actual load is available for this time, so the hourly NP6-345 data was used instead. 4CP is set on a 15-minute interval, but a 7.4% gap is far bigger than the usual difference between hourly and 15-minute data.",
+          "source": "get_risk_score (data_flags)"
+        },
+        {
+          "claim": "No earlier calls are on record, so this is today's first call and it does not update or cancel anything. A later hourly scan can revisit it if the forecast moves sharply.",
+          "source": "get_past_calls(1)"
+        }
+      ]
+    },
+    "review": {
+      "verdict": "approve",
+      "objections": [],
+      "round": 0
+    },
+    "final_call": {
+      "decision": "no_action",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 17
+      },
+      "confidence": 0.85,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The risk model gives today a 0.21% chance (0.0021) of setting the June peak. Its baseline alert is off, and it puts the likely window at 14:00-17:00.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "ERCOT's 06:30 forecast has today's load peaking at 62,543 MW at 15:00. The June peak so far is 67,530 MW, set at D-3 16:00, so today's forecast peak is about 4,987 MW (7.4%) lower.",
+          "source": "get_forecast; get_month_peak"
+        },
+        {
+          "claim": "From 14:00 to 17:00, forecast load runs between 61,965 and 62,543 MW. No hour comes closer than about 5,000 MW to the June peak.",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "The model assumes a forecast-error standard deviation of about 1,969 MW and a bias of -657 MW. On those numbers, today would need an error of about 2.5 standard deviations to set the peak. Caveat: these error figures were calibrated on a different summer, so the 0.21% is a rough estimate. Even so, the gap is wide enough that the call does not change.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "Solar is forecast at 8,251 MW at 15:00, which keeps net load near 51,283 MW when load peaks.",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "If today did set the June 4CP, $15,000 in transmission charges would be at stake. Curtailing 14:00-17:00 would cost $600. All 3 curtailment events are still available this month, and none have been used.",
+          "source": "get_curtail_cost(14,17)"
+        },
+        {
+          "claim": "Only 4 days of June are complete, so the June peak so far is an early benchmark and later days will likely beat it. Today's forecast still falls well short of it.",
+          "source": "get_month_peak"
+        },
+        {
+          "claim": "Data caveat: no 15-minute actual load is available for this time, so the hourly NP6-345 data was used instead. 4CP is set on a 15-minute interval, but a 7.4% gap is far bigger than the usual difference between hourly and 15-minute data.",
+          "source": "get_risk_score (data_flags)"
+        },
+        {
+          "claim": "No earlier calls are on record, so this is today's first call and it does not update or cancel anything. A later hourly scan can revisit it if the forecast moves sharply.",
+          "source": "get_past_calls(1)"
+        }
+      ]
+    },
+    "delivered_at": null,
+    "em_response": null
+  },
+  "trace": [
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "analyst_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "no_action",
+        "window": {
+          "start_hour": 14,
+          "end_hour": 17
+        },
+        "confidence": 0.85,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "The risk model puts today's chance of setting the June peak at 0.21% (0.0021). The baseline alert is off, and the likely window is 14:00-17:00.",
+            "source": "scan input risk_record (get_risk_score record)"
+          },
+          {
+            "claim": "ERCOT's 06:30 forecast has today's load peaking at 62,543 MW at 15:00. That is about 4,987 MW (7.4%) below the June month-to-date peak of 67,530 MW, set at D-3 16:00.",
+            "source": "get_forecast; get_month_peak"
+          },
+          {
+            "claim": "Forecast load from 14:00 to 17:00 runs between 61,965 and 62,543 MW. Every hour stays at least about 5,000 MW under the month peak, so today would only set the peak with an unusually large forecast miss.",
+            "source": "get_forecast"
+          },
+          {
+            "claim": "Solar is forecast at 8,251 MW at 15:00, holding net load at about 51,283 MW at the load peak.",
+            "source": "get_forecast"
+          },
+          {
+            "claim": "If today did set the June 4CP, $15,000 in transmission charges would be at stake. Curtailing 14:00-17:00 would cost $600. All 3 curtailment events are still available this month.",
+            "source": "get_curtail_cost(14,17)"
+          },
+          {
+            "claim": "Only 4 days of June are complete, so the month-to-date peak is early and later days are likely to beat it. Today's forecast still falls well short of it.",
+            "source": "get_month_peak"
+          },
+          {
+            "claim": "Data caveat: 15-minute actual load isn't available for this time, so hourly NP6-345 data was used. 4CP is set on a 15-minute interval, but a 7.4% gap is far larger than the difference between hourly and 15-minute data.",
+            "source": "scan input data_flags"
+          },
+          {
+            "claim": "This is the first call today. There are no earlier calls to update or cancel. A later scan can revisit it if the forecast moves sharply.",
+            "source": "scan input earlier_calls_today"
+          }
+        ],
+        "objection_responses": []
+      },
+      "failures": [
+        "Claims cite real calls: the source 'scan input risk_record (get_risk_score record)' does not name a tool called in this run (called: get_curtail_cost, get_forecast, get_month_peak).",
+        "Claims cite real calls: the source 'scan input data_flags' does not name a tool called in this run (called: get_curtail_cost, get_forecast, get_month_peak).",
+        "Claims cite real calls: the source 'scan input earlier_calls_today' does not name a tool called in this run (called: get_curtail_cost, get_forecast, get_month_peak)."
+      ]
+    },
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 2,
+      "prompt_version": "analyst_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 1
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "no_action",
+        "window": {
+          "start_hour": 14,
+          "end_hour": 17
+        },
+        "confidence": 0.85,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "The risk model gives today a 0.21% chance (0.0021) of setting the June peak. Its baseline alert is off, and it puts the likely window at 14:00-17:00.",
+            "source": "get_risk_score"
+          },
+          {
+            "claim": "ERCOT's 06:30 forecast has today's load peaking at 62,543 MW at 15:00. The June peak so far is 67,530 MW, set at D-3 16:00, so today's forecast peak is about 4,987 MW (7.4%) lower.",
+            "source": "get_forecast; get_month_peak"
+          },
+          {
+            "claim": "From 14:00 to 17:00, forecast load runs between 61,965 and 62,543 MW. No hour comes closer than about 5,000 MW to the June peak.",
+            "source": "get_forecast"
+          },
+          {
+            "claim": "The model assumes a forecast-error standard deviation of about 1,969 MW and a bias of -657 MW. On those numbers, today would need an error of about 2.5 standard deviations to set the peak. Caveat: these error figures were calibrated on a different summer, so the 0.21% is a rough estimate. Even so, the gap is wide enough that the call does not change.",
+            "source": "get_risk_score"
+          },
+          {
+            "claim": "Solar is forecast at 8,251 MW at 15:00, which keeps net load near 51,283 MW when load peaks.",
+            "source": "get_forecast"
+          },
+          {
+            "claim": "If today did set the June 4CP, $15,000 in transmission charges would be at stake. Curtailing 14:00-17:00 would cost $600. All 3 curtailment events are still available this month, and none have been used.",
+            "source": "get_curtail_cost(14,17)"
+          },
+          {
+            "claim": "Only 4 days of June are complete, so the June peak so far is an early benchmark and later days will likely beat it. Today's forecast still falls well short of it.",
+            "source": "get_month_peak"
+          },
+          {
+            "claim": "Data caveat: no 15-minute actual load is available for this time, so the hourly NP6-345 data was used instead. 4CP is set on a 15-minute interval, but a 7.4% gap is far bigger than the usual difference between hourly and 15-minute data.",
+            "source": "get_risk_score (data_flags)"
+          },
+          {
+            "claim": "No earlier calls are on record, so this is today's first call and it does not update or cancel anything. A later hourly scan can revisit it if the forecast moves sharply.",
+            "source": "get_past_calls(1)"
+          }
+        ],
+        "objection_responses": []
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 1
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 0
+      },
+      "failures": []
+    }
+  ],
+  "expected": {
+    "decision": "no_action"
+  },
+  "grade": {
+    "case_id": "E05",
+    "type": "quiet",
+    "expected": "no_action",
+    "decision": "no_action",
+    "agrees": true,
+    "decision_correct": true,
+    "required_hours": [],
+    "window_ok": null,
+    "window_covers_peak": null
+  },
+  "model": "claude-opus-5-5"
+}

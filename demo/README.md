@@ -28,6 +28,10 @@ After `run_case(...)`, call `save_run` from `demo/save_run.py`. It writes `demo/
 
 Without `grade`, the viewer counts a call as right when it equals the expected decision, or is `stand_by` when `no_action` was expected. With `grade`, it uses the evaluation's own result and also shows whether the window covers the 4CP hour under each convention.
 
-Files with `"synthetic": true` show a warning banner. The two `SAMPLE_synthetic_*.json` files are invented, for trying the viewer only. Delete them before presenting.
+Files with `"synthetic": true` show a warning banner.
+
+## Saved runs
+
+`demo/traces/` holds the first live run (2026-11-25): the nine evaluation cases on `analyst_v2` and `analyst_v3` (skeptic_v2, claude-opus-5-5, effort high, masked 07:00 scan), saved by `python -m decide.run_bench`. Both versions agree on 6 of 9; `python -m decide.run_bench --compare analyst_v2 analyst_v3` rebuilds the table. `E01-used3_0700_analyst_v3.json` is a monthly-cap run (`--events-used 3`, no curtail days left) and is not part of the comparison. The two invented sample files were removed when these were added.
 
 The viewer re-reads the folder on every page load, so a run saved while it is open shows up after a refresh.

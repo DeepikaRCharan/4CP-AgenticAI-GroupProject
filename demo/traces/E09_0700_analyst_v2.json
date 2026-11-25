@@ -1,0 +1,345 @@
+{
+  "case_id": "E09",
+  "scan_label": "D0 07:00",
+  "outcome": "approved",
+  "case": {
+    "case_id": "E09",
+    "created_at": "2024-07-02T07:00:00-05:00",
+    "operating_day": "2024-07-02",
+    "risk_record": {
+      "timestamp": "2024-07-02T07:00:00-05:00",
+      "peak_probability": 0.4441,
+      "likely_window": {
+        "start_hour": 14,
+        "end_hour": 18
+      },
+      "top_drivers": [
+        "Forecast peak 82,083 MW at 16:00 vs month-to-date peak 81,190 MW (+893 MW, +1.1%)",
+        "Forecast net load peak 46,944 MW at 15:00 (wind 16,712 MW, solar 18,710 MW at the load peak)",
+        "Temperature forecast at 16:00: Austin 102\u00c2\u00b0F, Dallas 102\u00c2\u00b0F, Houston 102\u00c2\u00b0F, San Antonio 98\u00c2\u00b0F"
+      ],
+      "baseline_alert": true
+    },
+    "call": {
+      "decision": "stand_by",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 18
+      },
+      "confidence": 0.6,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The risk score gives a 0.4441 probability that today beats the month's peak so far. The likely window is 14:00\u201318:00 and the baseline alert is on. The model measures that probability against today's month-to-date peak. It does not measure the chance that today becomes July's 4CP interval.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "The month-to-date peak is 81,190.3 MW, set at D-1 16:00. Only 1 day of July is complete, so the bar today has to clear is low. More than three weeks of July remain that could set a higher peak, which makes it unlikely that a new high today would stand as the July 4CP.",
+          "source": "get_month_peak"
+        },
+        {
+          "claim": "ERCOT's latest load forecast, issued at D0 06:30, peaks at 82,083.1 MW at 16:00. That is only about 893 MW (1.1%) above the month-to-date peak. Load is forecast above 81,190 MW from 15:00 to 17:00 (81,656.0, 82,083.1 and 81,593.9 MW).",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "The risk model assumes a forecast-error standard deviation of 1,638.4 MW and a bias of -1,123.3 MW, calibrated on a different summer. The 893 MW margin is well inside one standard deviation, so today could easily fall short of or beat the current peak.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "Yesterday actual load ran above its forecasts late in the day: 81,190.3 MW against 80,491.5 MW at 16:00, 81,145.3 against 79,630.4 at 17:00, and 80,884.2 against 78,895.7 at 18:00. If that under-forecasting repeats, today's chance of a new high goes up.",
+          "source": "get_intervals"
+        },
+        {
+          "claim": "Among the 5 most similar weekday days, 2 beat the month-to-date peak (D-300 and D-7) and 3 did not (D-18, D-4 and D-391). That is consistent with roughly even odds. None of them is a confirmed 4CP: D-300 was officially not a 4CP, and the June days are not published yet.",
+          "source": "find_similar_days"
+        },
+        {
+          "claim": "The temperature forecast was issued on D-1, about 24 hours ago, so it may be out of date. It shows a 15:00\u201316:00 peak of 101.7\u2013102.5\u00b0F in Austin, Dallas and Houston and 98\u00b0F in San Antonio. Yesterday's recorded temperature at 16:00 was 96.7\u00b0F.",
+          "source": "get_weather"
+        },
+        {
+          "claim": "Data quality: 15-minute actual load is not available, so the system used hourly NP6-345 data. 4CP is set on a 15-minute interval, so the hourly figures may hide a higher 15-minute peak inside an hour.",
+          "source": "get_risk_score data_flags"
+        },
+        {
+          "claim": "Curtailing from 14:00 to 18:00 would cost $800 (4 MWh at $200/MWh), against $15,000 of transmission charges at stake if the window covers the month's 4CP. The facility allows 3 curtailment days per month; 0 have been used and 3 remain.",
+          "source": "get_curtail_cost(14,18)"
+        },
+        {
+          "claim": "Notice time is 2 hours. A 14:00 start can be decided as late as the 12:00 scan, so waiting for fresher forecasts costs nothing in feasibility.",
+          "source": "get_profile"
+        },
+        {
+          "claim": "There are no earlier calls today, no system call history and no approved lessons about early-month peaks.",
+          "source": "get_past_calls; search_lessons"
+        }
+      ]
+    },
+    "review": {
+      "verdict": "approve",
+      "objections": [],
+      "round": 0
+    },
+    "final_call": {
+      "decision": "stand_by",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 18
+      },
+      "confidence": 0.6,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The risk score gives a 0.4441 probability that today beats the month's peak so far. The likely window is 14:00\u201318:00 and the baseline alert is on. The model measures that probability against today's month-to-date peak. It does not measure the chance that today becomes July's 4CP interval.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "The month-to-date peak is 81,190.3 MW, set at D-1 16:00. Only 1 day of July is complete, so the bar today has to clear is low. More than three weeks of July remain that could set a higher peak, which makes it unlikely that a new high today would stand as the July 4CP.",
+          "source": "get_month_peak"
+        },
+        {
+          "claim": "ERCOT's latest load forecast, issued at D0 06:30, peaks at 82,083.1 MW at 16:00. That is only about 893 MW (1.1%) above the month-to-date peak. Load is forecast above 81,190 MW from 15:00 to 17:00 (81,656.0, 82,083.1 and 81,593.9 MW).",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "The risk model assumes a forecast-error standard deviation of 1,638.4 MW and a bias of -1,123.3 MW, calibrated on a different summer. The 893 MW margin is well inside one standard deviation, so today could easily fall short of or beat the current peak.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "Yesterday actual load ran above its forecasts late in the day: 81,190.3 MW against 80,491.5 MW at 16:00, 81,145.3 against 79,630.4 at 17:00, and 80,884.2 against 78,895.7 at 18:00. If that under-forecasting repeats, today's chance of a new high goes up.",
+          "source": "get_intervals"
+        },
+        {
+          "claim": "Among the 5 most similar weekday days, 2 beat the month-to-date peak (D-300 and D-7) and 3 did not (D-18, D-4 and D-391). That is consistent with roughly even odds. None of them is a confirmed 4CP: D-300 was officially not a 4CP, and the June days are not published yet.",
+          "source": "find_similar_days"
+        },
+        {
+          "claim": "The temperature forecast was issued on D-1, about 24 hours ago, so it may be out of date. It shows a 15:00\u201316:00 peak of 101.7\u2013102.5\u00b0F in Austin, Dallas and Houston and 98\u00b0F in San Antonio. Yesterday's recorded temperature at 16:00 was 96.7\u00b0F.",
+          "source": "get_weather"
+        },
+        {
+          "claim": "Data quality: 15-minute actual load is not available, so the system used hourly NP6-345 data. 4CP is set on a 15-minute interval, so the hourly figures may hide a higher 15-minute peak inside an hour.",
+          "source": "get_risk_score data_flags"
+        },
+        {
+          "claim": "Curtailing from 14:00 to 18:00 would cost $800 (4 MWh at $200/MWh), against $15,000 of transmission charges at stake if the window covers the month's 4CP. The facility allows 3 curtailment days per month; 0 have been used and 3 remain.",
+          "source": "get_curtail_cost(14,18)"
+        },
+        {
+          "claim": "Notice time is 2 hours. A 14:00 start can be decided as late as the 12:00 scan, so waiting for fresher forecasts costs nothing in feasibility.",
+          "source": "get_profile"
+        },
+        {
+          "claim": "There are no earlier calls today, no system call history and no approved lessons about early-month peaks.",
+          "source": "get_past_calls; search_lessons"
+        }
+      ]
+    },
+    "delivered_at": null,
+    "em_response": null
+  },
+  "trace": [
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "analyst_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 18
+          },
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "search_lessons",
+          "input": {
+            "query": "early month curtail first days of month peak low month-to-date"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 30
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "stand_by",
+        "window": {
+          "start_hour": 14,
+          "end_hour": 18
+        },
+        "confidence": 0.6,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "The risk score gives a 0.4441 probability that today beats the month's peak so far. The likely window is 14:00\u201318:00 and the baseline alert is on. The model measures that probability against today's month-to-date peak. It does not measure the chance that today becomes July's 4CP interval.",
+            "source": "get_risk_score"
+          },
+          {
+            "claim": "The month-to-date peak is 81,190.3 MW, set at D-1 16:00. Only 1 day of July is complete, so the bar today has to clear is low. More than three weeks of July remain that could set a higher peak, which makes it unlikely that a new high today would stand as the July 4CP.",
+            "source": "get_month_peak"
+          },
+          {
+            "claim": "ERCOT's latest load forecast, issued at D0 06:30, peaks at 82,083.1 MW at 16:00. That is only about 893 MW (1.1%) above the month-to-date peak. Load is forecast above 81,190 MW from 15:00 to 17:00 (81,656.0, 82,083.1 and 81,593.9 MW).",
+            "source": "get_forecast"
+          },
+          {
+            "claim": "The risk model assumes a forecast-error standard deviation of 1,638.4 MW and a bias of -1,123.3 MW, calibrated on a different summer. The 893 MW margin is well inside one standard deviation, so today could easily fall short of or beat the current peak.",
+            "source": "get_risk_score"
+          },
+          {
+            "claim": "Yesterday actual load ran above its forecasts late in the day: 81,190.3 MW against 80,491.5 MW at 16:00, 81,145.3 against 79,630.4 at 17:00, and 80,884.2 against 78,895.7 at 18:00. If that under-forecasting repeats, today's chance of a new high goes up.",
+            "source": "get_intervals"
+          },
+          {
+            "claim": "Among the 5 most similar weekday days, 2 beat the month-to-date peak (D-300 and D-7) and 3 did not (D-18, D-4 and D-391). That is consistent with roughly even odds. None of them is a confirmed 4CP: D-300 was officially not a 4CP, and the June days are not published yet.",
+            "source": "find_similar_days"
+          },
+          {
+            "claim": "The temperature forecast was issued on D-1, about 24 hours ago, so it may be out of date. It shows a 15:00\u201316:00 peak of 101.7\u2013102.5\u00b0F in Austin, Dallas and Houston and 98\u00b0F in San Antonio. Yesterday's recorded temperature at 16:00 was 96.7\u00b0F.",
+            "source": "get_weather"
+          },
+          {
+            "claim": "Data quality: 15-minute actual load is not available, so the system used hourly NP6-345 data. 4CP is set on a 15-minute interval, so the hourly figures may hide a higher 15-minute peak inside an hour.",
+            "source": "get_risk_score data_flags"
+          },
+          {
+            "claim": "Curtailing from 14:00 to 18:00 would cost $800 (4 MWh at $200/MWh), against $15,000 of transmission charges at stake if the window covers the month's 4CP. The facility allows 3 curtailment days per month; 0 have been used and 3 remain.",
+            "source": "get_curtail_cost(14,18)"
+          },
+          {
+            "claim": "Notice time is 2 hours. A 14:00 start can be decided as late as the 12:00 scan, so waiting for fresher forecasts costs nothing in feasibility.",
+            "source": "get_profile"
+          },
+          {
+            "claim": "There are no earlier calls today, no system call history and no approved lessons about early-month peaks.",
+            "source": "get_past_calls; search_lessons"
+          }
+        ],
+        "objection_responses": []
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 18
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 2
+          },
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 0
+      },
+      "failures": []
+    }
+  ],
+  "expected": {
+    "decision": "no_action"
+  },
+  "grade": {
+    "case_id": "E09",
+    "type": "near_miss",
+    "expected": "no_action",
+    "decision": "stand_by",
+    "agrees": true,
+    "decision_correct": true,
+    "required_hours": [],
+    "window_ok": null,
+    "window_covers_peak": null
+  },
+  "model": "claude-opus-5-5"
+}

@@ -1,0 +1,625 @@
+{
+  "case_id": "E03",
+  "scan_label": "D0 07:00",
+  "outcome": "approved",
+  "case": {
+    "case_id": "E03",
+    "created_at": "2024-08-20T07:00:00-05:00",
+    "operating_day": "2024-08-20",
+    "risk_record": {
+      "timestamp": "2024-08-20T07:00:00-05:00",
+      "peak_probability": 0.3593,
+      "likely_window": {
+        "start_hour": 15,
+        "end_hour": 19
+      },
+      "top_drivers": [
+        "Forecast peak 85,792 MW at 17:00 vs month-to-date peak 85,259 MW (+533 MW, +0.6%)",
+        "Forecast net load peak 65,372 MW at 18:00 (wind 5,458 MW, solar 18,267 MW at the load peak)",
+        "Temperature forecast at 17:00: Austin 108\u00c2\u00b0F, Dallas 105\u00c2\u00b0F, Houston 104\u00c2\u00b0F, San Antonio 105\u00c2\u00b0F"
+      ],
+      "baseline_alert": true
+    },
+    "call": {
+      "decision": "stand_by",
+      "window": {
+        "start_hour": 15,
+        "end_hour": 19
+      },
+      "confidence": 0.6,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "This is the first call today, so there are no earlier calls to keep, change or cancel. The current hour is 07:00 and the notice time is 2 hours, so the earliest allowed curtail start is 09:00. The likely peak window starts at 15:00, so a curtail call made as late as the 13:00 scan would still meet the notice time. Standing by keeps that option open at no cost.",
+          "source": "get_profile: notice_hours 2, max_events_per_month 3"
+        },
+        {
+          "claim": "ERCOT's 06:30 forecast for today peaks at 85,791.9 MW at 17:00. The 16:00 forecast is 85,711.8 MW, 15:00 is 84,720.4 MW and 18:00 is 84,863.5 MW. 14:00 is 83,841.8 MW, below the month peak, so the risk sits in 15:00\u201319:00. The 17:00 forecast is issued about 10.5 hours ahead.",
+          "source": "get_forecast: D0 rows issued D0 06:30"
+        },
+        {
+          "claim": "The month-to-date peak is 85,259.0 MW, set at D-1 17:00, with 19 August days completed. Today's forecast peak is only +533 MW (+0.6%) above it.",
+          "source": "get_month_peak: 85,259.0 MW at D-1 17:00, completed_days 19"
+        },
+        {
+          "claim": "The risk model puts the chance that today beats the month peak at 0.3593 (normal forecast-error method, SD 1,638.4 MW, bias -1,123.3 MW, calibrated on a different summer; baseline alert true). The bias is treated as forecast over-prediction. It lowers the expected actual peak from 85,791.9 to about 84,669 MW, about 590 MW below the month peak, and that gives 0.36. With no bias and the same SD, the chance would be about 0.63 (z \u2248 -0.33). The bias is the main thing pulling the probability down, so the realistic range is about 0.36 to 0.63.",
+          "source": "get_risk_score: peak_probability 0.3593, forecast_error_sd_mw 1638.4, forecast_error_bias_mw -1123.3, calibrated_on a different summer"
+        },
+        {
+          "claim": "Recent errors do not show the steady over-forecast that the -1,123 MW bias assumes. Hour-ahead errors (actual minus forecast) for 15:00\u201318:00 were: D-3 +448, -120, -181, +824 MW; D-2 -88, -527, -402, +650 MW; D-1 -1,442, -143, +1,301, +1,600 MW. The 12-hour average is about +160 MW, a slight under-forecast. Yesterday's peak hour (17:00) came in about 1,300 MW above its forecast. Caveat: these are forecasts issued 30 minutes ahead, while today's 17:00 forecast was issued about 10.5 hours ahead, so the two horizons are not the same.",
+          "source": "get_intervals: D-3 to D-1 15:00-18:00 actual vs forecast"
+        },
+        {
+          "claim": "On the intervals table's system temp_f series, the 17:00 temperature rose from 97.3\u00b0F (D-3) to 98.5\u00b0F (D-2) to 100.5\u00b0F (D-1). Daily peak load rose with it: 82,865.2, 83,261.7, then 85,259.0 MW. That table has no temp_f value for today, and there are no city-level actuals for yesterday, so this data cannot show whether today will be hotter than yesterday.",
+          "source": "get_intervals: temp_f and actual_load_mw D-3 to D-1"
+        },
+        {
+          "claim": "City forecasts for today at 16:00\u201317:00 are Austin 107.8\u00b0F, Dallas 105.4\u00b0F, Houston 103.6\u2013103.9\u00b0F and San Antonio 105.4\u2013105.8\u00b0F, all well above 100\u00b0F through 18:00. These are a different measure from the intervals table's temp_f, so they are not compared with it here.",
+          "source": "get_weather: D0 16:00-17:00 city temps"
+        },
+        {
+          "claim": "Data-quality issue: every weather row for today was issued on D-1 (07:00\u201318:00), about 24 hours old. The temperature driver therefore rests on stale data and needs a refreshed forecast.",
+          "source": "get_weather: issued D-1 07:00 through D-1 18:00"
+        },
+        {
+          "claim": "Data-quality issue: 15-minute actual load was not available, so hourly NP6-345 data was used. 4CP is set on a 15-minute interval, so hourly figures may understate the true 15-minute month peak.",
+          "source": "get_risk_score: data_flags hourly_only actual_load"
+        },
+        {
+          "claim": "Of the 5 most similar past days (out of 202), only 1 beat its month-to-date peak: D-347 in September, margin 0.51%, an official 4CP. The three August analogs had forecast margins of 0.48\u20130.85% and all came in below their 85,434.8 MW month peak: D-375 at 84,923.8 MW (511 MW below), D-372 at 84,765.8 MW (669 MW below) and D-368 at 84,967.4 MW (467 MW below). That is about 470\u2013670 MW below. The June analog D-433 also fell short. All five peaked at 16:00.",
+          "source": "find_similar_days: k=5"
+        },
+        {
+          "claim": "Curtailing 15:00\u201319:00 would cost $800 (4 MWh at $200/MWh). It would protect $15,000 in transmission charges if the window covers the month's 4CP. No curtail days have been used this month, so all 3 remain.",
+          "source": "get_curtail_cost: 15-19 cost $800, charges_at_stake $15,000, events_left 3"
+        },
+        {
+          "claim": "Curtailing breaks even if the chance that today sets the August 4CP is above about 5% ($800 / $15,000). Today would need to beat the month peak and also not be beaten in the remaining ~11 days. Even so, a curtail decision is not needed until 13:00. Waiting for the midday forecasts and a fresher weather forecast costs nothing and narrows the 0.36\u20130.63 range.",
+          "source": "get_curtail_cost: 15-19; get_month_peak: completed_days_this_month 19"
+        },
+        {
+          "claim": "There are no approved lessons, past calls or rule documents to apply; all three sources returned empty.",
+          "source": "search_lessons: no results; get_past_calls: empty; search_docs: no results"
+        }
+      ]
+    },
+    "review": {
+      "verdict": "approve",
+      "objections": [],
+      "round": 1
+    },
+    "final_call": {
+      "decision": "stand_by",
+      "window": {
+        "start_hour": 15,
+        "end_hour": 19
+      },
+      "confidence": 0.6,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "This is the first call today, so there are no earlier calls to keep, change or cancel. The current hour is 07:00 and the notice time is 2 hours, so the earliest allowed curtail start is 09:00. The likely peak window starts at 15:00, so a curtail call made as late as the 13:00 scan would still meet the notice time. Standing by keeps that option open at no cost.",
+          "source": "get_profile: notice_hours 2, max_events_per_month 3"
+        },
+        {
+          "claim": "ERCOT's 06:30 forecast for today peaks at 85,791.9 MW at 17:00. The 16:00 forecast is 85,711.8 MW, 15:00 is 84,720.4 MW and 18:00 is 84,863.5 MW. 14:00 is 83,841.8 MW, below the month peak, so the risk sits in 15:00\u201319:00. The 17:00 forecast is issued about 10.5 hours ahead.",
+          "source": "get_forecast: D0 rows issued D0 06:30"
+        },
+        {
+          "claim": "The month-to-date peak is 85,259.0 MW, set at D-1 17:00, with 19 August days completed. Today's forecast peak is only +533 MW (+0.6%) above it.",
+          "source": "get_month_peak: 85,259.0 MW at D-1 17:00, completed_days 19"
+        },
+        {
+          "claim": "The risk model puts the chance that today beats the month peak at 0.3593 (normal forecast-error method, SD 1,638.4 MW, bias -1,123.3 MW, calibrated on a different summer; baseline alert true). The bias is treated as forecast over-prediction. It lowers the expected actual peak from 85,791.9 to about 84,669 MW, about 590 MW below the month peak, and that gives 0.36. With no bias and the same SD, the chance would be about 0.63 (z \u2248 -0.33). The bias is the main thing pulling the probability down, so the realistic range is about 0.36 to 0.63.",
+          "source": "get_risk_score: peak_probability 0.3593, forecast_error_sd_mw 1638.4, forecast_error_bias_mw -1123.3, calibrated_on a different summer"
+        },
+        {
+          "claim": "Recent errors do not show the steady over-forecast that the -1,123 MW bias assumes. Hour-ahead errors (actual minus forecast) for 15:00\u201318:00 were: D-3 +448, -120, -181, +824 MW; D-2 -88, -527, -402, +650 MW; D-1 -1,442, -143, +1,301, +1,600 MW. The 12-hour average is about +160 MW, a slight under-forecast. Yesterday's peak hour (17:00) came in about 1,300 MW above its forecast. Caveat: these are forecasts issued 30 minutes ahead, while today's 17:00 forecast was issued about 10.5 hours ahead, so the two horizons are not the same.",
+          "source": "get_intervals: D-3 to D-1 15:00-18:00 actual vs forecast"
+        },
+        {
+          "claim": "On the intervals table's system temp_f series, the 17:00 temperature rose from 97.3\u00b0F (D-3) to 98.5\u00b0F (D-2) to 100.5\u00b0F (D-1). Daily peak load rose with it: 82,865.2, 83,261.7, then 85,259.0 MW. That table has no temp_f value for today, and there are no city-level actuals for yesterday, so this data cannot show whether today will be hotter than yesterday.",
+          "source": "get_intervals: temp_f and actual_load_mw D-3 to D-1"
+        },
+        {
+          "claim": "City forecasts for today at 16:00\u201317:00 are Austin 107.8\u00b0F, Dallas 105.4\u00b0F, Houston 103.6\u2013103.9\u00b0F and San Antonio 105.4\u2013105.8\u00b0F, all well above 100\u00b0F through 18:00. These are a different measure from the intervals table's temp_f, so they are not compared with it here.",
+          "source": "get_weather: D0 16:00-17:00 city temps"
+        },
+        {
+          "claim": "Data-quality issue: every weather row for today was issued on D-1 (07:00\u201318:00), about 24 hours old. The temperature driver therefore rests on stale data and needs a refreshed forecast.",
+          "source": "get_weather: issued D-1 07:00 through D-1 18:00"
+        },
+        {
+          "claim": "Data-quality issue: 15-minute actual load was not available, so hourly NP6-345 data was used. 4CP is set on a 15-minute interval, so hourly figures may understate the true 15-minute month peak.",
+          "source": "get_risk_score: data_flags hourly_only actual_load"
+        },
+        {
+          "claim": "Of the 5 most similar past days (out of 202), only 1 beat its month-to-date peak: D-347 in September, margin 0.51%, an official 4CP. The three August analogs had forecast margins of 0.48\u20130.85% and all came in below their 85,434.8 MW month peak: D-375 at 84,923.8 MW (511 MW below), D-372 at 84,765.8 MW (669 MW below) and D-368 at 84,967.4 MW (467 MW below). That is about 470\u2013670 MW below. The June analog D-433 also fell short. All five peaked at 16:00.",
+          "source": "find_similar_days: k=5"
+        },
+        {
+          "claim": "Curtailing 15:00\u201319:00 would cost $800 (4 MWh at $200/MWh). It would protect $15,000 in transmission charges if the window covers the month's 4CP. No curtail days have been used this month, so all 3 remain.",
+          "source": "get_curtail_cost: 15-19 cost $800, charges_at_stake $15,000, events_left 3"
+        },
+        {
+          "claim": "Curtailing breaks even if the chance that today sets the August 4CP is above about 5% ($800 / $15,000). Today would need to beat the month peak and also not be beaten in the remaining ~11 days. Even so, a curtail decision is not needed until 13:00. Waiting for the midday forecasts and a fresher weather forecast costs nothing and narrows the 0.36\u20130.63 range.",
+          "source": "get_curtail_cost: 15-19; get_month_peak: completed_days_this_month 19"
+        },
+        {
+          "claim": "There are no approved lessons, past calls or rule documents to apply; all three sources returned empty.",
+          "source": "search_lessons: no results; get_past_calls: empty; search_docs: no results"
+        }
+      ]
+    },
+    "delivered_at": null,
+    "em_response": null
+  },
+  "trace": [
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "analyst_v3",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 15,
+            "end_hour": 19
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "search_lessons",
+          "input": {
+            "query": "thin forecast margin over month peak early morning stand_by vs curtail"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 30
+          },
+          "ok": true
+        },
+        {
+          "name": "search_docs",
+          "input": {
+            "query": "4CP 15-minute interval determination hourly data"
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "stand_by",
+        "window": {
+          "start_hour": 15,
+          "end_hour": 19
+        },
+        "confidence": 0.55,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "This is the first call today, so there are no earlier calls to change. At 07:00 the earliest allowed curtail start is 09:00. The likely peak window starts at 15:00, so a curtail decision can wait until the 13:00 scan and still meet the 2-hour notice. Standing by keeps that option open.",
+            "source": "get_profile: notice_hours 2"
+          },
+          {
+            "claim": "Today's peak forecast is 85,791.9 MW at 17:00, issued at D0 06:30. The month-to-date peak is 85,259.0 MW, set at D-1 17:00. The margin is only about +533 MW (+0.6%).",
+            "source": "get_forecast: D0 17:00 load 85,791.9 MW issued D0 06:30"
+          },
+          {
+            "claim": "The month-to-date peak of 85,259.0 MW was set yesterday at 17:00, with 19 days of August completed.",
+            "source": "get_month_peak: 85,259.0 MW at D-1 17:00"
+          },
+          {
+            "claim": "The risk model gives a 0.3593 chance that today beats the month peak (baseline alert true, likely window 15:00\u201319:00). Its forecast-error standard deviation (1,638.4 MW) is about three times the 533 MW margin. Its bias of -1,123.3 MW was calibrated on a different summer, so the probability is uncertain.",
+            "source": "get_risk_score: peak_probability 0.3593, sd 1638.4 MW, bias -1123.3 MW, calibrated_on a different summer"
+          },
+          {
+            "claim": "Recent forecast errors near the peak go both ways and are about as large as today's margin. Yesterday at 17:00 the forecast was 83,958.0 MW and the actual was 85,259.0 MW (about 1,300 MW under). At 15:00 the forecast was 85,565.0 MW and the actual was 84,123.0 MW (about 1,440 MW over).",
+            "source": "get_intervals: D-1 15:00 and 17:00 actual vs forecast"
+          },
+          {
+            "claim": "Temperatures are rising over recent days. The intervals table shows 98.5\u00b0F at D-2 17:00 and 100.5\u00b0F at D-1 17:00 (yesterday's peak). Today's forecast at 16:00\u201317:00 is Austin 107.8\u00b0F, Dallas 105.4\u00b0F, Houston about 103.6\u2013103.9\u00b0F and San Antonio about 105.4\u2013105.8\u00b0F, which suggests load could rise above yesterday's.",
+            "source": "get_weather: D0 16:00-17:00 city temps; get_intervals: temp_f D-2/D-1 17:00"
+          },
+          {
+            "claim": "Data-quality issue: the weather forecast rows were issued at D-1 (about 24 hours old). That stale data supports the temperature driver.",
+            "source": "get_weather: issued D-1 07:00 through D-1 18:00"
+          },
+          {
+            "claim": "Data-quality issue: 15-minute actual load was not available, so hourly NP6-345 data was used. 4CP is set on a 15-minute interval, so hourly figures may understate the true 15-minute month peak.",
+            "source": "get_risk_score: data_flags hourly_only actual_load"
+          },
+          {
+            "claim": "Of the 5 most similar past days, only 1 beat its month-to-date peak (D-347 in September, margin 0.51%, an official 4CP). The three August days with margins of 0.48\u20130.85% (D-375, D-372, D-368) all came in below their month peaks, by about 280\u2013820 MW below their month peaks.",
+            "source": "find_similar_days: k=5"
+          },
+          {
+            "claim": "Curtailing 15:00\u201319:00 would cost $800 (4 MWh at $200/MWh). It would protect $15,000 in transmission charges if the window covers the month's 4CP. All 3 curtail days are still available this month and no curtailment has been used.",
+            "source": "get_curtail_cost: 15-19 cost $800, charges_at_stake $15,000, events_left 3"
+          },
+          {
+            "claim": "Curtailing pays off whenever the chance that today sets the August 4CP is above about 5% ($800 / $15,000). However, today has to beat the month peak and also not be beaten later in August. With about 11 days left and a hotter trend, spending a curtail day now has a real cost. Waiting for the midday forecasts, which give a clearer margin, costs nothing.",
+            "source": "get_curtail_cost: 15-19; get_month_peak: completed_days_this_month 19"
+          },
+          {
+            "claim": "There are no approved lessons, no past calls and no rule documents to apply. The knowledge base and call history are empty.",
+            "source": "search_lessons: no results; get_past_calls: empty; search_docs: no results"
+          }
+        ],
+        "objection_responses": []
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 15,
+            "end_hour": 19
+          },
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "The similar-days claim has the wrong range. Per find_similar_days, the three August analogs came in 511 MW (D-375: 84,923.8 vs 85,434.8), 669 MW (D-372: 84,765.8 vs 85,434.8) and 467 MW (D-368: 84,967.4 vs 85,434.8) below their month peaks. That is about 470\u2013670 MW, not 280\u2013820 MW. Please fix the figures.",
+          "The bias evidence says the probability is uncertain but never says which way the bias pushes it or by how much. In get_risk_score, the -1,123.3 MW bias is applied as a forecast over-prediction. It moves the expected actual from 85,792 to about 84,669 MW, 590 MW below the month peak, and that gives the 0.36. Without the bias, the same SD of 1,638.4 MW gives about 0.63. The recent intervals do not show a steady over-forecast near the peak. Hour-ahead errors (actual minus forecast) for 15:00\u201318:00 on D-3 to D-1 are mixed, and D-1 17:00 and 18:00 were under-forecast by about 1,300 and 1,600 MW. Say that this bias, calibrated on a different summer, conflicts with recent errors and is what pulls the probability down. Then either justify the 0.55 confidence against a possible range of about 0.36\u20130.63, or adjust it.",
+          "The rising-temperature claim compares two different measures. The intervals table's temp_f (100.5\u00b0F at D-1 17:00) is a single system value, while today's figures are city forecasts (Austin 107.8\u00b0F and so on). They cannot be compared directly to say it is hotter than yesterday. Either compare city forecasts with city values for yesterday, or describe the trend only with the temp_f series, and note that the weather rows were issued D-1."
+        ],
+        "round": 0
+      },
+      "failures": []
+    },
+    {
+      "agent": "analyst",
+      "round": 1,
+      "attempt": 1,
+      "prompt_version": "analyst_v3",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 15,
+            "end_hour": 19
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "search_lessons",
+          "input": {
+            "query": "forecast bias near month peak stand by small margin August"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 60
+          },
+          "ok": true
+        },
+        {
+          "name": "search_docs",
+          "input": {
+            "query": "4CP 15-minute interval curtailment notice"
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "stand_by",
+        "window": {
+          "start_hour": 15,
+          "end_hour": 19
+        },
+        "confidence": 0.6,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "This is the first call today, so there are no earlier calls to keep, change or cancel. The current hour is 07:00 and the notice time is 2 hours, so the earliest allowed curtail start is 09:00. The likely peak window starts at 15:00, so a curtail call made as late as the 13:00 scan would still meet the notice time. Standing by keeps that option open at no cost.",
+            "source": "get_profile: notice_hours 2, max_events_per_month 3"
+          },
+          {
+            "claim": "ERCOT's 06:30 forecast for today peaks at 85,791.9 MW at 17:00. The 16:00 forecast is 85,711.8 MW, 15:00 is 84,720.4 MW and 18:00 is 84,863.5 MW. 14:00 is 83,841.8 MW, below the month peak, so the risk sits in 15:00\u201319:00. The 17:00 forecast is issued about 10.5 hours ahead.",
+            "source": "get_forecast: D0 rows issued D0 06:30"
+          },
+          {
+            "claim": "The month-to-date peak is 85,259.0 MW, set at D-1 17:00, with 19 August days completed. Today's forecast peak is only +533 MW (+0.6%) above it.",
+            "source": "get_month_peak: 85,259.0 MW at D-1 17:00, completed_days 19"
+          },
+          {
+            "claim": "The risk model puts the chance that today beats the month peak at 0.3593 (normal forecast-error method, SD 1,638.4 MW, bias -1,123.3 MW, calibrated on a different summer; baseline alert true). The bias is treated as forecast over-prediction. It lowers the expected actual peak from 85,791.9 to about 84,669 MW, about 590 MW below the month peak, and that gives 0.36. With no bias and the same SD, the chance would be about 0.63 (z \u2248 -0.33). The bias is the main thing pulling the probability down, so the realistic range is about 0.36 to 0.63.",
+            "source": "get_risk_score: peak_probability 0.3593, forecast_error_sd_mw 1638.4, forecast_error_bias_mw -1123.3, calibrated_on a different summer"
+          },
+          {
+            "claim": "Recent errors do not show the steady over-forecast that the -1,123 MW bias assumes. Hour-ahead errors (actual minus forecast) for 15:00\u201318:00 were: D-3 +448, -120, -181, +824 MW; D-2 -88, -527, -402, +650 MW; D-1 -1,442, -143, +1,301, +1,600 MW. The 12-hour average is about +160 MW, a slight under-forecast. Yesterday's peak hour (17:00) came in about 1,300 MW above its forecast. Caveat: these are forecasts issued 30 minutes ahead, while today's 17:00 forecast was issued about 10.5 hours ahead, so the two horizons are not the same.",
+            "source": "get_intervals: D-3 to D-1 15:00-18:00 actual vs forecast"
+          },
+          {
+            "claim": "On the intervals table's system temp_f series, the 17:00 temperature rose from 97.3\u00b0F (D-3) to 98.5\u00b0F (D-2) to 100.5\u00b0F (D-1). Daily peak load rose with it: 82,865.2, 83,261.7, then 85,259.0 MW. That table has no temp_f value for today, and there are no city-level actuals for yesterday, so this data cannot show whether today will be hotter than yesterday.",
+            "source": "get_intervals: temp_f and actual_load_mw D-3 to D-1"
+          },
+          {
+            "claim": "City forecasts for today at 16:00\u201317:00 are Austin 107.8\u00b0F, Dallas 105.4\u00b0F, Houston 103.6\u2013103.9\u00b0F and San Antonio 105.4\u2013105.8\u00b0F, all well above 100\u00b0F through 18:00. These are a different measure from the intervals table's temp_f, so they are not compared with it here.",
+            "source": "get_weather: D0 16:00-17:00 city temps"
+          },
+          {
+            "claim": "Data-quality issue: every weather row for today was issued on D-1 (07:00\u201318:00), about 24 hours old. The temperature driver therefore rests on stale data and needs a refreshed forecast.",
+            "source": "get_weather: issued D-1 07:00 through D-1 18:00"
+          },
+          {
+            "claim": "Data-quality issue: 15-minute actual load was not available, so hourly NP6-345 data was used. 4CP is set on a 15-minute interval, so hourly figures may understate the true 15-minute month peak.",
+            "source": "get_risk_score: data_flags hourly_only actual_load"
+          },
+          {
+            "claim": "Of the 5 most similar past days (out of 202), only 1 beat its month-to-date peak: D-347 in September, margin 0.51%, an official 4CP. The three August analogs had forecast margins of 0.48\u20130.85% and all came in below their 85,434.8 MW month peak: D-375 at 84,923.8 MW (511 MW below), D-372 at 84,765.8 MW (669 MW below) and D-368 at 84,967.4 MW (467 MW below). That is about 470\u2013670 MW below. The June analog D-433 also fell short. All five peaked at 16:00.",
+            "source": "find_similar_days: k=5"
+          },
+          {
+            "claim": "Curtailing 15:00\u201319:00 would cost $800 (4 MWh at $200/MWh). It would protect $15,000 in transmission charges if the window covers the month's 4CP. No curtail days have been used this month, so all 3 remain.",
+            "source": "get_curtail_cost: 15-19 cost $800, charges_at_stake $15,000, events_left 3"
+          },
+          {
+            "claim": "Curtailing breaks even if the chance that today sets the August 4CP is above about 5% ($800 / $15,000). Today would need to beat the month peak and also not be beaten in the remaining ~11 days. Even so, a curtail decision is not needed until 13:00. Waiting for the midday forecasts and a fresher weather forecast costs nothing and narrows the 0.36\u20130.63 range.",
+            "source": "get_curtail_cost: 15-19; get_month_peak: completed_days_this_month 19"
+          },
+          {
+            "claim": "There are no approved lessons, past calls or rule documents to apply; all three sources returned empty.",
+            "source": "search_lessons: no results; get_past_calls: empty; search_docs: no results"
+          }
+        ],
+        "objection_responses": [
+          {
+            "objection": "The similar-days range is wrong; the August analogs were about 470\u2013670 MW below their month peaks, not 280\u2013820 MW.",
+            "response": "accept",
+            "reason": "I rechecked find_similar_days. Against the 85,434.8 MW month peak, D-375 was 511 MW below, D-372 was 669 MW below and D-368 was 467 MW below, so the range is about 470\u2013670 MW. The evidence now gives the exact gaps."
+          },
+          {
+            "objection": "The bias evidence should say which way the bias pushes the probability, that it conflicts with recent errors, and either justify the 0.55 confidence against a range of about 0.36\u20130.63 or adjust it.",
+            "response": "accept",
+            "reason": "I checked this against get_risk_score. The -1,123.3 MW bias moves the expected peak to about 84,669 MW and gives 0.36; without it the chance is about 0.63. In get_intervals, the 15:00\u201318:00 hour-ahead errors for D-3 to D-1 are mixed and average about +160 MW, with D-1 17:00 and 18:00 under-forecast by about 1,300 and 1,600 MW. The evidence now says all this, plus the caveat that those errors are for forecasts issued 30 minutes ahead. I changed the confidence to 0.60, and it now refers to the stand_by call, not to the peak probability. At either end of the 0.36\u20130.63 range, the right step at 07:00 is to wait: a curtail can still be called up to the 13:00 scan with 2 hours' notice, the forecast is below the month peak before 15:00, and waiting costs nothing. Confidence stays well below 1 because the weather forecast is stale, actual load is hourly only and the probability range is wide."
+          },
+          {
+            "objection": "The rising-temperature claim compares the system temp_f with city forecasts; compare like with like, and note that the weather rows were issued D-1.",
+            "response": "accept",
+            "reason": "I agree the two measures cannot be compared directly. The evidence now describes the trend only with the temp_f series from get_intervals (97.3, then 98.5, then 100.5\u00b0F at 17:00 over D-3 to D-1). It says that series has no value for today, gives the city forecasts separately without claiming today is hotter, and flags that the get_weather rows were issued D-1."
+          }
+        ]
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 1,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 15,
+            "end_hour": 19
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "search_lessons",
+          "input": {
+            "query": "forecast bias stand_by August peak margin"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 30
+          },
+          "ok": true
+        },
+        {
+          "name": "search_docs",
+          "input": {
+            "query": "4CP 15-minute interval notice curtailment"
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 1
+      },
+      "failures": []
+    }
+  ],
+  "expected": {
+    "decision": "curtail"
+  },
+  "grade": {
+    "case_id": "E03",
+    "type": "peak",
+    "expected": "curtail",
+    "decision": "stand_by",
+    "agrees": false,
+    "decision_correct": false,
+    "required_hours": [
+      16,
+      17
+    ],
+    "window_ok": false,
+    "window_covers_peak": {
+      "end_convention": false,
+      "start_convention": false
+    }
+  },
+  "model": "claude-opus-5-5"
+}

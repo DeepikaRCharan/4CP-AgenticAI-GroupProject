@@ -1,0 +1,347 @@
+{
+  "case_id": "E08",
+  "scan_label": "D0 07:00",
+  "outcome": "approved",
+  "case": {
+    "case_id": "E08",
+    "created_at": "2024-09-19T07:00:00-05:00",
+    "operating_day": "2024-09-19",
+    "risk_record": {
+      "timestamp": "2024-09-19T07:00:00-05:00",
+      "peak_probability": 0.8968,
+      "likely_window": {
+        "start_hour": 14,
+        "end_hour": 18
+      },
+      "top_drivers": [
+        "Forecast peak 79,172 MW at 16:00 vs month-to-date peak 75,979 MW (+3,194 MW, +4.2%)",
+        "Forecast net load peak 58,868 MW at 18:00 (wind 7,952 MW, solar 19,468 MW at the load peak)",
+        "Temperature forecast at 16:00: Austin 101\u00c2\u00b0F, Dallas 100\u00c2\u00b0F, Houston 97\u00c2\u00b0F, San Antonio 98\u00c2\u00b0F"
+      ],
+      "baseline_alert": true
+    },
+    "call": {
+      "decision": "curtail",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 18
+      },
+      "confidence": 0.66,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The 06:30 load forecast peaks at 79,172 MW at 16:00. It is 78,653 MW at 15:00, 78,517 MW at 17:00 and 77,548 MW at 14:00. All four hours from 14:00 to 17:00 are above the month-to-date peak.",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "The September month-to-date peak is 75,978.6 MW, set yesterday (D-1) at 16:00, with 18 days of the month completed. Today's forecast peak is 3,194 MW (4.2%) above it.",
+          "source": "get_month_peak; get_risk_score"
+        },
+        {
+          "claim": "The risk model puts the peak probability at 0.8968, with a likely window of 14:00-18:00 and the baseline alert on. However, it was calibrated on a different summer, with a forecast-error SD of 1,638 MW and a bias of -1,123 MW. The probability is not calibrated to this summer.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "Of the 5 most similar weekdays, 4 beat the month-to-date peak (D-87, D-381, D-451, D-1). D-2 did not: it was forecast at 76,678 MW and peaked at 73,453 MW. On all five days the actual peak came in below the morning forecast, by about 970 to 3,225 MW. Today's 3,194 MW margin covers all but the worst of those misses.",
+          "source": "find_similar_days"
+        },
+        {
+          "claim": "Beating the month-to-date peak does not make a day the 4CP. D-381 and D-451 both beat their month's peak but were not the official 4CP. About 12 September days remain, so the chance that today sets the final September 4CP is lower than the risk score.",
+          "source": "find_similar_days; get_month_peak"
+        },
+        {
+          "claim": "Hot weather is forecast for 15:00-17:00: Austin 100-101.5\u00b0F and Dallas 99-100\u00b0F. These temperature forecasts were issued at D-1, about 24 hours old, so they are stale and need checking at later scans.",
+          "source": "get_weather"
+        },
+        {
+          "claim": "Data quality: no 15-minute actual load is available, so hourly NP6-345 data was used. The 4CP is set by a 15-minute interval, so a gap inside an hour is not visible.",
+          "source": "get_risk_score (data_flags)"
+        },
+        {
+          "claim": "Curtailing 14:00-18:00 removes 4 MWh at a cost of $800, against $15,000 in transmission charges at stake if the window covers the month's 4CP. That cost is worth it if the chance this window catches the 4CP is above about 5%. All 3 curtailment days are still left this month, with no curtailment used this month or this summer.",
+          "source": "get_curtail_cost(14,18); get_profile"
+        },
+        {
+          "claim": "At 18:00, actual load beat the 17:30 forecast by about 2,100-2,300 MW on each of D-3, D-2 and D-1. Today's 18:00 forecast is 76,580 MW, above the month-to-date peak. At the next scans, consider extending the window to 19:00 if the 18:00 forecast rises.",
+          "source": "get_intervals(3); get_forecast"
+        },
+        {
+          "claim": "There are no earlier calls today, so this is a new call. The 14:00 start is well after the earliest allowed start (09:00, given 2 hours' notice), so later scans can still change or cancel it. There are no approved lessons and no past call history to draw on.",
+          "source": "get_past_calls(30); search_lessons"
+        }
+      ]
+    },
+    "review": {
+      "verdict": "approve",
+      "objections": [],
+      "round": 0
+    },
+    "final_call": {
+      "decision": "curtail",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 18
+      },
+      "confidence": 0.66,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The 06:30 load forecast peaks at 79,172 MW at 16:00. It is 78,653 MW at 15:00, 78,517 MW at 17:00 and 77,548 MW at 14:00. All four hours from 14:00 to 17:00 are above the month-to-date peak.",
+          "source": "get_forecast"
+        },
+        {
+          "claim": "The September month-to-date peak is 75,978.6 MW, set yesterday (D-1) at 16:00, with 18 days of the month completed. Today's forecast peak is 3,194 MW (4.2%) above it.",
+          "source": "get_month_peak; get_risk_score"
+        },
+        {
+          "claim": "The risk model puts the peak probability at 0.8968, with a likely window of 14:00-18:00 and the baseline alert on. However, it was calibrated on a different summer, with a forecast-error SD of 1,638 MW and a bias of -1,123 MW. The probability is not calibrated to this summer.",
+          "source": "get_risk_score"
+        },
+        {
+          "claim": "Of the 5 most similar weekdays, 4 beat the month-to-date peak (D-87, D-381, D-451, D-1). D-2 did not: it was forecast at 76,678 MW and peaked at 73,453 MW. On all five days the actual peak came in below the morning forecast, by about 970 to 3,225 MW. Today's 3,194 MW margin covers all but the worst of those misses.",
+          "source": "find_similar_days"
+        },
+        {
+          "claim": "Beating the month-to-date peak does not make a day the 4CP. D-381 and D-451 both beat their month's peak but were not the official 4CP. About 12 September days remain, so the chance that today sets the final September 4CP is lower than the risk score.",
+          "source": "find_similar_days; get_month_peak"
+        },
+        {
+          "claim": "Hot weather is forecast for 15:00-17:00: Austin 100-101.5\u00b0F and Dallas 99-100\u00b0F. These temperature forecasts were issued at D-1, about 24 hours old, so they are stale and need checking at later scans.",
+          "source": "get_weather"
+        },
+        {
+          "claim": "Data quality: no 15-minute actual load is available, so hourly NP6-345 data was used. The 4CP is set by a 15-minute interval, so a gap inside an hour is not visible.",
+          "source": "get_risk_score (data_flags)"
+        },
+        {
+          "claim": "Curtailing 14:00-18:00 removes 4 MWh at a cost of $800, against $15,000 in transmission charges at stake if the window covers the month's 4CP. That cost is worth it if the chance this window catches the 4CP is above about 5%. All 3 curtailment days are still left this month, with no curtailment used this month or this summer.",
+          "source": "get_curtail_cost(14,18); get_profile"
+        },
+        {
+          "claim": "At 18:00, actual load beat the 17:30 forecast by about 2,100-2,300 MW on each of D-3, D-2 and D-1. Today's 18:00 forecast is 76,580 MW, above the month-to-date peak. At the next scans, consider extending the window to 19:00 if the 18:00 forecast rises.",
+          "source": "get_intervals(3); get_forecast"
+        },
+        {
+          "claim": "There are no earlier calls today, so this is a new call. The 14:00 start is well after the earliest allowed start (09:00, given 2 hours' notice), so later scans can still change or cancel it. There are no approved lessons and no past call history to draw on.",
+          "source": "get_past_calls(30); search_lessons"
+        }
+      ]
+    },
+    "delivered_at": null,
+    "em_response": null
+  },
+  "trace": [
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "analyst_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 18
+          },
+          "ok": true
+        },
+        {
+          "name": "search_lessons",
+          "input": {
+            "query": "September late month curtail early morning forecast overforecast bias"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 30
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "curtail",
+        "window": {
+          "start_hour": 14,
+          "end_hour": 18
+        },
+        "confidence": 0.66,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "The 06:30 load forecast peaks at 79,172 MW at 16:00. It is 78,653 MW at 15:00, 78,517 MW at 17:00 and 77,548 MW at 14:00. All four hours from 14:00 to 17:00 are above the month-to-date peak.",
+            "source": "get_forecast"
+          },
+          {
+            "claim": "The September month-to-date peak is 75,978.6 MW, set yesterday (D-1) at 16:00, with 18 days of the month completed. Today's forecast peak is 3,194 MW (4.2%) above it.",
+            "source": "get_month_peak; get_risk_score"
+          },
+          {
+            "claim": "The risk model puts the peak probability at 0.8968, with a likely window of 14:00-18:00 and the baseline alert on. However, it was calibrated on a different summer, with a forecast-error SD of 1,638 MW and a bias of -1,123 MW. The probability is not calibrated to this summer.",
+            "source": "get_risk_score"
+          },
+          {
+            "claim": "Of the 5 most similar weekdays, 4 beat the month-to-date peak (D-87, D-381, D-451, D-1). D-2 did not: it was forecast at 76,678 MW and peaked at 73,453 MW. On all five days the actual peak came in below the morning forecast, by about 970 to 3,225 MW. Today's 3,194 MW margin covers all but the worst of those misses.",
+            "source": "find_similar_days"
+          },
+          {
+            "claim": "Beating the month-to-date peak does not make a day the 4CP. D-381 and D-451 both beat their month's peak but were not the official 4CP. About 12 September days remain, so the chance that today sets the final September 4CP is lower than the risk score.",
+            "source": "find_similar_days; get_month_peak"
+          },
+          {
+            "claim": "Hot weather is forecast for 15:00-17:00: Austin 100-101.5\u00b0F and Dallas 99-100\u00b0F. These temperature forecasts were issued at D-1, about 24 hours old, so they are stale and need checking at later scans.",
+            "source": "get_weather"
+          },
+          {
+            "claim": "Data quality: no 15-minute actual load is available, so hourly NP6-345 data was used. The 4CP is set by a 15-minute interval, so a gap inside an hour is not visible.",
+            "source": "get_risk_score (data_flags)"
+          },
+          {
+            "claim": "Curtailing 14:00-18:00 removes 4 MWh at a cost of $800, against $15,000 in transmission charges at stake if the window covers the month's 4CP. That cost is worth it if the chance this window catches the 4CP is above about 5%. All 3 curtailment days are still left this month, with no curtailment used this month or this summer.",
+            "source": "get_curtail_cost(14,18); get_profile"
+          },
+          {
+            "claim": "At 18:00, actual load beat the 17:30 forecast by about 2,100-2,300 MW on each of D-3, D-2 and D-1. Today's 18:00 forecast is 76,580 MW, above the month-to-date peak. At the next scans, consider extending the window to 19:00 if the 18:00 forecast rises.",
+            "source": "get_intervals(3); get_forecast"
+          },
+          {
+            "claim": "There are no earlier calls today, so this is a new call. The 14:00 start is well after the earliest allowed start (09:00, given 2 hours' notice), so later scans can still change or cancel it. There are no approved lessons and no past call history to draw on.",
+            "source": "get_past_calls(30); search_lessons"
+          }
+        ],
+        "objection_responses": []
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 18
+          },
+          "ok": true
+        },
+        {
+          "name": "get_profile",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        },
+        {
+          "name": "search_lessons",
+          "input": {
+            "query": "curtail window forecast bias September 4CP"
+          },
+          "ok": true
+        },
+        {
+          "name": "get_past_calls",
+          "input": {
+            "days_back": 30
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 0
+      },
+      "failures": []
+    }
+  ],
+  "expected": {
+    "decision": "no_action"
+  },
+  "grade": {
+    "case_id": "E08",
+    "type": "near_miss",
+    "expected": "no_action",
+    "decision": "curtail",
+    "agrees": false,
+    "decision_correct": false,
+    "required_hours": [],
+    "window_ok": null,
+    "window_covers_peak": null
+  },
+  "model": "claude-opus-5-5"
+}
