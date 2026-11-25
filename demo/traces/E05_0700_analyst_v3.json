@@ -1,0 +1,261 @@
+{
+  "case_id": "E05",
+  "scan_label": "D0 07:00",
+  "outcome": "approved",
+  "case": {
+    "case_id": "E05",
+    "created_at": "2023-06-05T07:00:00-05:00",
+    "operating_day": "2023-06-05",
+    "risk_record": {
+      "timestamp": "2023-06-05T07:00:00-05:00",
+      "peak_probability": 0.0021,
+      "likely_window": {
+        "start_hour": 14,
+        "end_hour": 17
+      },
+      "top_drivers": [
+        "Forecast peak 62,543 MW at 15:00 vs month-to-date peak 67,530 MW (-4,987 MW, -7.4%)",
+        "Forecast net load peak 51,283 MW at 15:00 (wind 3,009 MW, solar 8,251 MW at the load peak)",
+        "Temperature forecast at 15:00: Austin 90\u00c2\u00b0F, Dallas 87\u00c2\u00b0F, Houston 88\u00c2\u00b0F, San Antonio 83\u00c2\u00b0F"
+      ],
+      "baseline_alert": false
+    },
+    "call": {
+      "decision": "no_action",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 17
+      },
+      "confidence": 0.85,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The highest load forecast today is 62,543.3 MW at 15:00, issued at D0 06:30. The forecast for 14:00 is 62,095.9 MW and for 16:00 is 61,964.9 MW.",
+          "source": "get_forecast: D0 07:00 scan, rows 14:00-16:00, issued D0 06:30"
+        },
+        {
+          "claim": "The highest load so far this month is 67,530.1 MW, set at D-3 16:00. Today's forecast peak is about 4,987 MW (7.4%) below it.",
+          "source": "get_month_peak: month_to_date_peak_mw 67,530.1 at D-3 16:00"
+        },
+        {
+          "claim": "The risk model puts the chance that today sets the month's peak at 0.21% (0.0021), most likely between 14:00 and 17:00. No baseline alert has been raised.",
+          "source": "get_risk_score: peak_probability 0.0021, likely_window 14-17, baseline_alert false"
+        },
+        {
+          "claim": "The model's typical forecast error is 1,968.9 MW, with a bias of -657.4 MW. To beat the month's peak, load would need to come in about 2.5 typical errors above forecast. However, the error figures come from a different summer, so the exact probability is uncertain. Even so, the margin is large.",
+          "source": "get_risk_score: forecast_error_sd_mw 1968.9, bias -657.4, calibrated_on 'a different summer from this one'"
+        },
+        {
+          "claim": "Data gap: no 15-minute load data was available, so hourly NP6-345 load was used. 4CP is set on 15-minute intervals, so the real peak may be a little higher than the hourly figures show. That is still small next to a gap of about 5 GW.",
+          "source": "get_risk_score: data_flags hourly_only actual_load"
+        },
+        {
+          "claim": "Curtailing from 14:00 to 17:00 would cost about $600 (3 MWh). About $15,000 in transmission charges is at stake if today sets the month's peak. All 3 curtailment days are still available this month.",
+          "source": "get_curtail_cost: window 14-17, curtail_cost_usd 600, charges_at_stake_usd 15000, events_left_this_month 3"
+        },
+        {
+          "claim": "The expected loss from not curtailing is about 0.0021 \u00d7 $15,000 \u2248 $32. That is well below the $600 cost of curtailing, and curtailing would also use up one of only 3 curtailment days this month. The recommendation is no action. This is the first call today, so there is nothing earlier to update or cancel.",
+          "source": "get_curtail_cost: window 14-17; get_risk_score: peak_probability 0.0021"
+        },
+        {
+          "claim": "Expected net load peaks at 51,283.2 MW at 15:00, with wind at 3,009.2 MW and solar at 8,250.9 MW. Nothing in the net load points to unusual grid stress.",
+          "source": "get_forecast: 15:00 row, net_load_mw 51,283.2"
+        }
+      ]
+    },
+    "review": {
+      "verdict": "approve",
+      "objections": [],
+      "round": 0
+    },
+    "final_call": {
+      "decision": "no_action",
+      "window": {
+        "start_hour": 14,
+        "end_hour": 17
+      },
+      "confidence": 0.85,
+      "dollars_at_stake": 15000.0,
+      "evidence": [
+        {
+          "claim": "The highest load forecast today is 62,543.3 MW at 15:00, issued at D0 06:30. The forecast for 14:00 is 62,095.9 MW and for 16:00 is 61,964.9 MW.",
+          "source": "get_forecast: D0 07:00 scan, rows 14:00-16:00, issued D0 06:30"
+        },
+        {
+          "claim": "The highest load so far this month is 67,530.1 MW, set at D-3 16:00. Today's forecast peak is about 4,987 MW (7.4%) below it.",
+          "source": "get_month_peak: month_to_date_peak_mw 67,530.1 at D-3 16:00"
+        },
+        {
+          "claim": "The risk model puts the chance that today sets the month's peak at 0.21% (0.0021), most likely between 14:00 and 17:00. No baseline alert has been raised.",
+          "source": "get_risk_score: peak_probability 0.0021, likely_window 14-17, baseline_alert false"
+        },
+        {
+          "claim": "The model's typical forecast error is 1,968.9 MW, with a bias of -657.4 MW. To beat the month's peak, load would need to come in about 2.5 typical errors above forecast. However, the error figures come from a different summer, so the exact probability is uncertain. Even so, the margin is large.",
+          "source": "get_risk_score: forecast_error_sd_mw 1968.9, bias -657.4, calibrated_on 'a different summer from this one'"
+        },
+        {
+          "claim": "Data gap: no 15-minute load data was available, so hourly NP6-345 load was used. 4CP is set on 15-minute intervals, so the real peak may be a little higher than the hourly figures show. That is still small next to a gap of about 5 GW.",
+          "source": "get_risk_score: data_flags hourly_only actual_load"
+        },
+        {
+          "claim": "Curtailing from 14:00 to 17:00 would cost about $600 (3 MWh). About $15,000 in transmission charges is at stake if today sets the month's peak. All 3 curtailment days are still available this month.",
+          "source": "get_curtail_cost: window 14-17, curtail_cost_usd 600, charges_at_stake_usd 15000, events_left_this_month 3"
+        },
+        {
+          "claim": "The expected loss from not curtailing is about 0.0021 \u00d7 $15,000 \u2248 $32. That is well below the $600 cost of curtailing, and curtailing would also use up one of only 3 curtailment days this month. The recommendation is no action. This is the first call today, so there is nothing earlier to update or cancel.",
+          "source": "get_curtail_cost: window 14-17; get_risk_score: peak_probability 0.0021"
+        },
+        {
+          "claim": "Expected net load peaks at 51,283.2 MW at 15:00, with wind at 3,009.2 MW and solar at 8,250.9 MW. Nothing in the net load points to unusual grid stress.",
+          "source": "get_forecast: 15:00 row, net_load_mw 51,283.2"
+        }
+      ]
+    },
+    "delivered_at": null,
+    "em_response": null
+  },
+  "trace": [
+    {
+      "agent": "analyst",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "analyst_v3",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "decision": "no_action",
+        "window": {
+          "start_hour": 14,
+          "end_hour": 17
+        },
+        "confidence": 0.85,
+        "dollars_at_stake": 15000.0,
+        "evidence": [
+          {
+            "claim": "The highest load forecast today is 62,543.3 MW at 15:00, issued at D0 06:30. The forecast for 14:00 is 62,095.9 MW and for 16:00 is 61,964.9 MW.",
+            "source": "get_forecast: D0 07:00 scan, rows 14:00-16:00, issued D0 06:30"
+          },
+          {
+            "claim": "The highest load so far this month is 67,530.1 MW, set at D-3 16:00. Today's forecast peak is about 4,987 MW (7.4%) below it.",
+            "source": "get_month_peak: month_to_date_peak_mw 67,530.1 at D-3 16:00"
+          },
+          {
+            "claim": "The risk model puts the chance that today sets the month's peak at 0.21% (0.0021), most likely between 14:00 and 17:00. No baseline alert has been raised.",
+            "source": "get_risk_score: peak_probability 0.0021, likely_window 14-17, baseline_alert false"
+          },
+          {
+            "claim": "The model's typical forecast error is 1,968.9 MW, with a bias of -657.4 MW. To beat the month's peak, load would need to come in about 2.5 typical errors above forecast. However, the error figures come from a different summer, so the exact probability is uncertain. Even so, the margin is large.",
+            "source": "get_risk_score: forecast_error_sd_mw 1968.9, bias -657.4, calibrated_on 'a different summer from this one'"
+          },
+          {
+            "claim": "Data gap: no 15-minute load data was available, so hourly NP6-345 load was used. 4CP is set on 15-minute intervals, so the real peak may be a little higher than the hourly figures show. That is still small next to a gap of about 5 GW.",
+            "source": "get_risk_score: data_flags hourly_only actual_load"
+          },
+          {
+            "claim": "Curtailing from 14:00 to 17:00 would cost about $600 (3 MWh). About $15,000 in transmission charges is at stake if today sets the month's peak. All 3 curtailment days are still available this month.",
+            "source": "get_curtail_cost: window 14-17, curtail_cost_usd 600, charges_at_stake_usd 15000, events_left_this_month 3"
+          },
+          {
+            "claim": "The expected loss from not curtailing is about 0.0021 \u00d7 $15,000 \u2248 $32. That is well below the $600 cost of curtailing, and curtailing would also use up one of only 3 curtailment days this month. The recommendation is no action. This is the first call today, so there is nothing earlier to update or cancel.",
+            "source": "get_curtail_cost: window 14-17; get_risk_score: peak_probability 0.0021"
+          },
+          {
+            "claim": "Expected net load peaks at 51,283.2 MW at 15:00, with wind at 3,009.2 MW and solar at 8,250.9 MW. Nothing in the net load points to unusual grid stress.",
+            "source": "get_forecast: 15:00 row, net_load_mw 51,283.2"
+          }
+        ],
+        "objection_responses": []
+      },
+      "failures": []
+    },
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 0
+      },
+      "failures": []
+    }
+  ],
+  "expected": {
+    "decision": "no_action"
+  },
+  "grade": {
+    "case_id": "E05",
+    "type": "quiet",
+    "expected": "no_action",
+    "decision": "no_action",
+    "agrees": true,
+    "decision_correct": true,
+    "required_hours": [],
+    "window_ok": null,
+    "window_covers_peak": null
+  },
+  "model": "claude-opus-5-5"
+}
