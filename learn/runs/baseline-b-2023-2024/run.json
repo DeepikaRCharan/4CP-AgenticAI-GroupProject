@@ -1,0 +1,403 @@
+{
+ "calibration": {
+  "2023": {
+   "bias_mw": -657.4341442622956,
+   "first_day": "2024-06-01",
+   "kind": "retrospective",
+   "last_day": "2024-09-30",
+   "n_days": 122,
+   "sd_mw": 1968.897975903431,
+   "summers": [
+    2024
+   ]
+  },
+  "2024": {
+   "bias_mw": -1123.2553459016399,
+   "first_day": "2023-06-01",
+   "kind": "forward",
+   "last_day": "2023-09-30",
+   "n_days": 122,
+   "sd_mw": 1638.4330965648421,
+   "summers": [
+    2023
+   ]
+  }
+ },
+ "calibration_kind_counts": {
+  "forward": 122,
+  "retrospective": 122
+ },
+ "cap_applied_days": 63,
+ "command": "python -m learn.run --day1 skip",
+ "convention": "end",
+ "convention_sensitive_days": 0,
+ "cost": "no API calls, $0",
+ "created_at": "2026-11-25T17:38:53+00:00",
+ "data_dir": "data/backtest",
+ "days": {
+  "count": 244,
+  "first": "2023-06-01",
+  "last": "2024-09-30"
+ },
+ "dollars": {
+  "assumptions": {
+   "charges_at_stake_per_peak_usd": 15000.0,
+   "curtail_cost_per_mwh": 200.0,
+   "curtailable_mw": 1.0,
+   "max_events_per_month": 3,
+   "notice_hours": 2
+  },
+  "complete": true,
+  "facility": {
+   "file": "decide/bench/facility.json",
+   "sha256": "7ff281c105e98c8800212894bff44d9e3b4ee22635e18b55a1808d011457b2a6"
+  },
+  "perfect_foresight_windows": [
+   {
+    "day": "2023-06-27",
+    "hours": 2,
+    "window": "16-18"
+   },
+   {
+    "day": "2023-07-31",
+    "hours": 2,
+    "window": "16-18"
+   },
+   {
+    "day": "2023-08-10",
+    "hours": 2,
+    "window": "16-18"
+   },
+   {
+    "day": "2023-09-08",
+    "hours": 1,
+    "window": "16-17"
+   },
+   {
+    "day": "2024-06-30",
+    "hours": 1,
+    "window": "17-18"
+   },
+   {
+    "day": "2024-07-01",
+    "hours": 2,
+    "window": "16-18"
+   },
+   {
+    "day": "2024-08-20",
+    "hours": 2,
+    "window": "16-18"
+   },
+   {
+    "day": "2024-09-20",
+    "hours": 2,
+    "window": "15-17"
+   }
+  ],
+  "rules": "Dollar scoring (learn.scorecard, scorecard.csv): net dollars = charges avoided minus the cost of curtailing. Charges avoided are charges_at_stake_per_peak_usd for every hit that holds under both readings of ERCOT's time (a convention-sensitive hit earns $0 and is counted in hits_convention_sensitive); the cost is curtailable_mw x hours x curtail_cost_per_mwh for every final curtail window (hits, false alarms and wrong-window curtails). A miss, an unscored or unsupplied peak, stand_by, no_action and a notice- or cap-blocked call are $0. Lost savings (charges_at_stake_per_peak_usd for every official peak not credited) are reported beside net dollars and never subtracted. The numbers come from decide/bench/facility.json, which learn.run reads and passes in; run.json records its sha256, the values used and the sensitivity costs. The Blueprint's \"Miss one and they don't\" could be read as one miss losing the whole year's savings; the scorecard reads the facility's per-peak figure instead, so each covered peak saves its own share. Perfect foresight is the shortest whole-hour window, starting at least NOTICE_HOURS after the peak day's first scan, that covers the peak under both readings of ERCOT's time (the evaluation cases' conservative rule); regret is perfect foresight minus this run. A day-1 scan has no month-to-date peak, so Sense sets p = 1.0 by rule (method no-month-peak) and the baseline rule alerts: a day-1 hit comes from that rule, not from a forecast, so report it separately. 2023 dollars are a retrospective check, not a forward-time test: 2023 days use 2024's calibration (see CALIBRATION_NOTE); only 2024 dollars are forward.",
+  "scorecard": [
+   {
+    "charges_avoided": 0.0,
+    "curtail_cost": 10000.0,
+    "curtail_days": 12,
+    "false_alarm_days": 12,
+    "hits": 0,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 50,
+    "lost_savings": 60000.0,
+    "misses": 4,
+    "net_at_100": -5000.0,
+    "net_at_400": -20000.0,
+    "net_dollars": -10000.0,
+    "peaks": 4,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "2023 summer",
+    "period_days_complete": true,
+    "row": "run"
+   },
+   {
+    "charges_avoided": 0.0,
+    "curtail_cost": 0.0,
+    "curtail_days": 0,
+    "false_alarm_days": 0,
+    "hits": 0,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 0,
+    "lost_savings": 60000.0,
+    "misses": 4,
+    "net_at_100": 0.0,
+    "net_at_400": 0.0,
+    "net_dollars": 0.0,
+    "peaks": 4,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "2023 summer",
+    "period_days_complete": true,
+    "row": "do_nothing"
+   },
+   {
+    "charges_avoided": 60000.0,
+    "curtail_cost": 1400.0,
+    "curtail_days": 4,
+    "false_alarm_days": 0,
+    "hits": 4,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 7,
+    "lost_savings": 0.0,
+    "misses": 0,
+    "net_at_100": 59300.0,
+    "net_at_400": 57200.0,
+    "net_dollars": 58600.0,
+    "peaks": 4,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "2023 summer",
+    "period_days_complete": true,
+    "row": "perfect_foresight"
+   },
+   {
+    "charges_avoided": null,
+    "curtail_cost": null,
+    "curtail_days": null,
+    "false_alarm_days": null,
+    "hits": null,
+    "hits_convention_sensitive": null,
+    "hours_curtailed": null,
+    "lost_savings": null,
+    "misses": null,
+    "net_at_100": 64300.0,
+    "net_at_400": 77200.0,
+    "net_dollars": 68600.0,
+    "peaks": null,
+    "peaks_not_supplied": null,
+    "peaks_unscored": null,
+    "period": "2023 summer",
+    "period_days_complete": true,
+    "row": "regret"
+   },
+   {
+    "charges_avoided": 0.0,
+    "curtail_cost": 7400.0,
+    "curtail_days": 11,
+    "false_alarm_days": 11,
+    "hits": 0,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 37,
+    "lost_savings": 60000.0,
+    "misses": 4,
+    "net_at_100": -3700.0,
+    "net_at_400": -14800.0,
+    "net_dollars": -7400.0,
+    "peaks": 4,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "2024 summer",
+    "period_days_complete": true,
+    "row": "run"
+   },
+   {
+    "charges_avoided": 0.0,
+    "curtail_cost": 0.0,
+    "curtail_days": 0,
+    "false_alarm_days": 0,
+    "hits": 0,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 0,
+    "lost_savings": 60000.0,
+    "misses": 4,
+    "net_at_100": 0.0,
+    "net_at_400": 0.0,
+    "net_dollars": 0.0,
+    "peaks": 4,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "2024 summer",
+    "period_days_complete": true,
+    "row": "do_nothing"
+   },
+   {
+    "charges_avoided": 60000.0,
+    "curtail_cost": 1400.0,
+    "curtail_days": 4,
+    "false_alarm_days": 0,
+    "hits": 4,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 7,
+    "lost_savings": 0.0,
+    "misses": 0,
+    "net_at_100": 59300.0,
+    "net_at_400": 57200.0,
+    "net_dollars": 58600.0,
+    "peaks": 4,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "2024 summer",
+    "period_days_complete": true,
+    "row": "perfect_foresight"
+   },
+   {
+    "charges_avoided": null,
+    "curtail_cost": null,
+    "curtail_days": null,
+    "false_alarm_days": null,
+    "hits": null,
+    "hits_convention_sensitive": null,
+    "hours_curtailed": null,
+    "lost_savings": null,
+    "misses": null,
+    "net_at_100": 63000.0,
+    "net_at_400": 72000.0,
+    "net_dollars": 66000.0,
+    "peaks": null,
+    "peaks_not_supplied": null,
+    "peaks_unscored": null,
+    "period": "2024 summer",
+    "period_days_complete": true,
+    "row": "regret"
+   },
+   {
+    "charges_avoided": 0.0,
+    "curtail_cost": 17400.0,
+    "curtail_days": 23,
+    "false_alarm_days": 23,
+    "hits": 0,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 87,
+    "lost_savings": 120000.0,
+    "misses": 8,
+    "net_at_100": -8700.0,
+    "net_at_400": -34800.0,
+    "net_dollars": -17400.0,
+    "peaks": 8,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "total",
+    "period_days_complete": true,
+    "row": "run"
+   },
+   {
+    "charges_avoided": 0.0,
+    "curtail_cost": 0.0,
+    "curtail_days": 0,
+    "false_alarm_days": 0,
+    "hits": 0,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 0,
+    "lost_savings": 120000.0,
+    "misses": 8,
+    "net_at_100": 0.0,
+    "net_at_400": 0.0,
+    "net_dollars": 0.0,
+    "peaks": 8,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "total",
+    "period_days_complete": true,
+    "row": "do_nothing"
+   },
+   {
+    "charges_avoided": 120000.0,
+    "curtail_cost": 2800.0,
+    "curtail_days": 8,
+    "false_alarm_days": 0,
+    "hits": 8,
+    "hits_convention_sensitive": 0,
+    "hours_curtailed": 14,
+    "lost_savings": 0.0,
+    "misses": 0,
+    "net_at_100": 118600.0,
+    "net_at_400": 114400.0,
+    "net_dollars": 117200.0,
+    "peaks": 8,
+    "peaks_not_supplied": 0,
+    "peaks_unscored": 0,
+    "period": "total",
+    "period_days_complete": true,
+    "row": "perfect_foresight"
+   },
+   {
+    "charges_avoided": null,
+    "curtail_cost": null,
+    "curtail_days": null,
+    "false_alarm_days": null,
+    "hits": null,
+    "hits_convention_sensitive": null,
+    "hours_curtailed": null,
+    "lost_savings": null,
+    "misses": null,
+    "net_at_100": 127300.0,
+    "net_at_400": 149200.0,
+    "net_dollars": 134600.0,
+    "peaks": null,
+    "peaks_not_supplied": null,
+    "peaks_unscored": null,
+    "period": "total",
+    "period_days_complete": true,
+    "row": "regret"
+   }
+  ],
+  "sensitivity_cost_per_mwh": [
+   100.0,
+   400.0
+  ],
+  "warnings": []
+ },
+ "false_alarm_days": 23,
+ "files": {
+  "backtest.csv": "1c613f377917888addc99278ae75ce6ebc0125bce17e325c25283366c694884d",
+  "eval_cases.csv": "a84cdb418b9019ead5ef0da512193323bd9704aacb48284bf3c795158ace01b1",
+  "false_alarms.csv": "c2ee34975d6953286b6ea7a33212d2d7498f695d99f0a010163aac85c8289cb4",
+  "peak_outcomes.csv": "6ba1db10ba3b89ae342725edda4b1ee4d6c350e32c79a9826bb99c7b79688eef",
+  "scorecard.csv": "175a9f07d80211d49df049472a25019d1743ba89f37a6f8974d187f07e1557ca",
+  "totals.csv": "18fb2c52f821ba84085854f283f5628fd290bb9ef8aadfbcad8b18acd0cdf1c1"
+ },
+ "git": {
+  "commit": "40a89f55061b2cb5aebd8a796f4e13de3293568e",
+  "dirty": false
+ },
+ "honesty": null,
+ "kind": "learn-backtest-run",
+ "limitations": [
+  "Facility notice (2 hours, NOTICE_HOURS) is enforced as a hard check: a curtail call whose window starts less than 2 hours after the decision scan is replaced by stand_by (notice_applied) before the monthly cap, so it never uses a curtail day. Dollar scoring is included: see DOLLAR_NOTE.",
+  "Dollar scoring (learn.scorecard, scorecard.csv): net dollars = charges avoided minus the cost of curtailing. Charges avoided are charges_at_stake_per_peak_usd for every hit that holds under both readings of ERCOT's time (a convention-sensitive hit earns $0 and is counted in hits_convention_sensitive); the cost is curtailable_mw x hours x curtail_cost_per_mwh for every final curtail window (hits, false alarms and wrong-window curtails). A miss, an unscored or unsupplied peak, stand_by, no_action and a notice- or cap-blocked call are $0. Lost savings (charges_at_stake_per_peak_usd for every official peak not credited) are reported beside net dollars and never subtracted. The numbers come from decide/bench/facility.json, which learn.run reads and passes in; run.json records its sha256, the values used and the sensitivity costs. The Blueprint's \"Miss one and they don't\" could be read as one miss losing the whole year's savings; the scorecard reads the facility's per-peak figure instead, so each covered peak saves its own share. Perfect foresight is the shortest whole-hour window, starting at least NOTICE_HOURS after the peak day's first scan, that covers the peak under both readings of ERCOT's time (the evaluation cases' conservative rule); regret is perfect foresight minus this run. A day-1 scan has no month-to-date peak, so Sense sets p = 1.0 by rule (method no-month-peak) and the baseline rule alerts: a day-1 hit comes from that rule, not from a forecast, so report it separately. 2023 dollars are a retrospective check, not a forward-time test: 2023 days use 2024's calibration (see CALIBRATION_NOTE); only 2024 dollars are forward.",
+  "The monthly cap is enforced: at most 3 curtail days per month; a later curtail call that month is replaced by stand_by (cap_applied). The running count includes only curtailments on the days supplied, so it may underestimate the real monthly usage. Policies can react to events_used, so decisions on partial inputs (such as the nine evaluation cases) are hypothetical and may differ from a full-season run. Treat them as hypothetical until a full-season run confirms them.",
+  "Calibration: by default (calibrations=None) every day is scored with the forecast-error sd and bias in cfg (calibration_kind \"config\"). SenseConfig does not record which data they came from. sense/README.md documents June 2025 numbers (sd 2,471 MW, bias -496 MW); a cfg whose values equal them is a value match, not verified provenance, but if they came from June 2025 they are later than every 2023-2024 day. Config rows are not leave-one-summer-out and are not forward-time evaluations, so config-mode results on 2023-2024 days are not valid evidence for the final results. With a leave_one_summer_out_calibrations mapping, 2024 days use 2023's calibration (a forward-time test) and 2023 days use 2024's (a retrospective check: the calibration summer is later than the day, so it is not a forward-time test). A cross-path test (test_the_toolbox_matches_run_backtest_with_the_same_calibrations) lives in the replay toolbox's tests: it checks that the toolbox and run_backtest give the same risk record when given the same calibrations mapping, and it runs wherever both are present.",
+  "Honesty test (learn.honesty): for the datasets it reports as proven, it shows that a day's scan, and the cap history before it, read no row known after that day's decision scan: poisoning every later row leaves every column of every row, and the snapshot, unchanged. Weather forecasts count as known at issued_at plus the publish allowance (weather_publish_lag_hours), so forecasts issued inside the allowance window are poisoned too. label_independence_check shows the decision does not depend on the official 4CP peak table, which only labels the calls afterwards (only label and convention_sensitive may change). It proves nothing for datasets reported as unproven or not read (load_15min is absent from the backtest data), for any output column the poison did not reach, or for decision logic outside the datasets poisoned: the policy code, cfg and its thresholds, and the official peak table beyond the label-independence check. It also does not prove the calibration mapping: the test builds the mapping once from clean data and holds it fixed, and 2023 days are calibrated on 2024 rows, which come after the scan (a retrospective check; see CALIBRATION_NOTE)."
+ ],
+ "manifest": {
+  "file": "MANIFEST.csv",
+  "files_checked": 146,
+  "mismatches": 0
+ },
+ "max_curtail_days_per_month": 3,
+ "notice_applied_days": 0,
+ "peak_outcomes": {
+  "capped": 6,
+  "curtail_wrong_window": 0,
+  "hit": 0,
+  "not_curtailed": 2,
+  "notice_blocked": 0,
+  "official_peaks_supplied": 8,
+  "unscored_peak": 0
+ },
+ "policy": "baseline_policy_skip_day1",
+ "rows": {
+  "scored": 244,
+  "total": 244,
+  "unscored": 0,
+  "unscored_by_reason": {}
+ },
+ "runtime_seconds": 158.9,
+ "schema": 1,
+ "status": "complete",
+ "summers": [
+  2023,
+  2024
+ ],
+ "versions": {
+  "pandas": "2.3.3",
+  "pydantic": "2.14.2",
+  "python": "3.12.16"
+ }
+}

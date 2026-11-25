@@ -1,0 +1,9 @@
+day,A_status,A_decision,A_window,A_label,B_status,B_decision,B_window,B_label,B_reason,changed
+2023-06-27,capped,stand_by,,miss,capped,stand_by,,miss,cap reached: 3 of 3 curtail days used this month,False
+2023-07-31,capped,stand_by,,miss,capped,stand_by,,miss,cap reached: 3 of 3 curtail days used this month,False
+2023-08-10,capped,stand_by,,miss,capped,stand_by,,miss,cap reached: 3 of 3 curtail days used this month,False
+2023-09-08,capped,stand_by,,miss,capped,stand_by,,miss,cap reached: 3 of 3 curtail days used this month,False
+2024-06-30,not_curtailed,no_action,,miss,not_curtailed,no_action,,miss,,False
+2024-07-01,hit,curtail,14-19,hit,not_curtailed,no_action,,miss,"day 1 skipped (Baseline B): no month-to-date peak yet, so p = 1.0 by rule, not a forecast; no curtail day used",True
+2024-08-20,capped,stand_by,,miss,capped,stand_by,,miss,cap reached: 3 of 3 curtail days used this month,False
+2024-09-20,capped,stand_by,,miss,capped,stand_by,,miss,cap reached: 3 of 3 curtail days used this month,False

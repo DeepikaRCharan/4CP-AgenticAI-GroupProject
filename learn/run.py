@@ -8,7 +8,9 @@ Every day is scored with the leave-one-summer-out calibration mapping
 cfg path is refused, and so is any 2025 day or any 2025 row in the data (the
 holdout run is a separate, one-time step). No network, no API calls, no keys, no
 environment variables. One folder per run: backtest.csv, totals.csv,
-peak_outcomes.csv, false_alarms.csv, eval_cases.csv and run.json (written last).
+scorecard.csv, peak_outcomes.csv, false_alarms.csv, eval_cases.csv and run.json
+(written last). The facility (decide/bench/facility.json) is read here and only
+here, and passed to learn.scorecard; run.json records its sha256.
 
 The folder is built in a sibling ``.<name>.writing`` and swapped in at the end: an
 earlier run is first renamed to ``.<name>.previous``, the new run renamed into
@@ -31,7 +33,7 @@ import subprocess
 import sys
 import time
 from collections import Counter
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -39,10 +41,15 @@ from pathlib import Path
 import pandas as pd
 import pydantic
 
-from learn.backtest import LIMITATIONS, MAX_CURTAIL_DAYS_PER_MONTH, Policy, _peaks_by_month, baseline_policy, run_backtest
+from decide.bench.tools import FACILITY_PATH, cost_sensitivity_facilities, load_facility
+from learn.backtest import (
+    DOLLAR_NOTE, LIMITATIONS, MAX_CURTAIL_DAYS_PER_MONTH, Policy, _peaks_by_month, baseline_b_policy, baseline_policy,
+    run_backtest,
+)
 from learn.calibration import HOLDOUT_FIRST_YEAR, Calibration, check_calibration, leave_one_summer_out_calibrations, refuse_holdout_rows
 from learn.outcome import Convention
 from learn.reconcile import classify
+from learn.scorecard import FACILITY_FIELDS, check_facility, incomplete_warnings, perfect_foresight, scorecard
 from learn.totals import _missing, _peak_days, _true, summarize
 from schemas.window import TimeWindow
 from sense.config import REPO_ROOT, SenseConfig
@@ -52,23 +59,27 @@ from sense.store import SenseData
 
 RUN_KIND = "learn-backtest-run"
 SCHEMA = 1
-OUTPUT_FILES = ("backtest.csv", "totals.csv", "peak_outcomes.csv", "false_alarms.csv", "eval_cases.csv")
+OUTPUT_FILES = ("backtest.csv", "totals.csv", "scorecard.csv", "peak_outcomes.csv", "false_alarms.csv", "eval_cases.csv")
 RUN_JSON = "run.json"
 MARKER = "run.incomplete"
 KNOWN_FILES = (*OUTPUT_FILES, RUN_JSON, MARKER)
 DEFAULT_DATA = REPO_ROOT / "data" / "backtest"
 DEFAULT_OUT = REPO_ROOT / "learn" / "runs" / "baseline-2023-2024"
+DEFAULT_OUT_B = REPO_ROOT / "learn" / "runs" / "baseline-b-2023-2024"
+DAY1_CHOICES = {"run": (baseline_policy, DEFAULT_OUT), "skip": (baseline_b_policy, DEFAULT_OUT_B)}
+"""--day1: "run" is Baseline A (the default), "skip" is Baseline B (no action on day 1)."""
 DEFAULT_SUMMERS = (2023, 2024)
 EVAL_CASES = REPO_ROOT / "learn" / "eval_cases.csv"
 COST = "no API calls, $0"
 
-PEAK_STATUSES = ("hit", "unscored_peak", "capped", "curtail_wrong_window", "not_curtailed")
+PEAK_STATUSES = ("hit", "unscored_peak", "notice_blocked", "capped", "curtail_wrong_window", "not_curtailed")
 """One status per official peak day supplied, in this precedence. All but "hit" are misses."""
 MISS_STATUSES = PEAK_STATUSES[1:]
 
 PEAK_COLUMNS = [
     "day", "status", "decision", "window_start", "window_end", "label", "convention_sensitive",
     "peak_probability", "baseline_alert", "forecast_peak_mw", "forecast_peak_hour", "month_to_date_peak_mw",
+    "notice_applied", "notice_window_start", "notice_window_end",
     "cap_applied", "uncapped_window_start", "uncapped_window_end", "blocked_window_would_hit",
     "calibration_source", "reason",
 ]
@@ -173,6 +184,8 @@ def peak_status(rec: Mapping) -> str:
         return "hit"
     if not _true(rec["scored"]):
         return "unscored_peak"
+    if _true(rec["notice_applied"]):
+        return "notice_blocked"
     if _true(rec["cap_applied"]):
         return "capped"
     if rec["decision"] == "curtail":
@@ -184,8 +197,8 @@ def peak_status(rec: Mapping) -> str:
 
 def peak_outcomes(df: pd.DataFrame, fourcp: pd.DataFrame, cfg: SenseConfig, convention: Convention) -> pd.DataFrame:
     """One row per official peak day among the days in ``df``, with its single status.
-    A capped peak also says whether the blocked window would have covered the peak
-    (learn.reconcile.classify, same convention)."""
+    A notice-blocked or capped peak also says whether the blocked window would have
+    covered the peak (learn.reconcile.classify, same convention)."""
     if df.empty:
         return pd.DataFrame(columns=PEAK_COLUMNS)
     years = sorted({d.year for d in df["day"]})
@@ -198,8 +211,10 @@ def peak_outcomes(df: pd.DataFrame, fourcp: pd.DataFrame, cfg: SenseConfig, conv
             continue
         status = peak_status(rec)
         would_hit = None
-        if status == "capped" and not _missing(rec["uncapped_window_start"]):
-            blocked = TimeWindow(start_hour=int(rec["uncapped_window_start"]), end_hour=int(rec["uncapped_window_end"]))
+        cols = {"notice_blocked": ("notice_window_start", "notice_window_end"),
+                "capped": ("uncapped_window_start", "uncapped_window_end")}.get(status)
+        if cols and not _missing(rec[cols[0]]):
+            blocked = TimeWindow(start_hour=int(rec[cols[0]]), end_hour=int(rec[cols[1]]))
             would_hit = classify("curtail", blocked, day, published[(day.year, day.month)], convention).label == "hit"
         rows.append({**{c: rec.get(c) for c in PEAK_COLUMNS if c in rec}, "day": day, "status": status,
                      "blocked_window_would_hit": would_hit})
@@ -233,7 +248,8 @@ def _covers(rec: Mapping, hours: list[int]) -> bool:
 def eval_cases(df: pd.DataFrame, path: Path = EVAL_CASES) -> pd.DataFrame:
     """The evaluation cases against the baseline's calls from this run.
     curtail cases: agree only if the decision is curtail AND the final window covers
-    every required hour (window_ok). no_action cases: no_action or stand_by agrees."""
+    every required hour (window_ok, False for any other decision, as in grade_call).
+    no_action cases: no_action or stand_by agrees."""
     with Path(path).open(newline="") as f:
         cases = list(csv.DictReader(f))
     by_day = {rec["day"]: rec for rec in df.to_dict("records")}
@@ -253,8 +269,8 @@ def eval_cases(df: pd.DataFrame, path: Path = EVAL_CASES) -> pd.DataFrame:
             decision = rec["decision"]
             row.update(decision=decision, label=rec["label"], window_start=rec["window_start"], window_end=rec["window_end"])
             if c["expected_decision"] == "curtail":
-                ok = _covers(rec, hours)
-                row.update(window_ok=ok, agree=decision == "curtail" and ok)
+                ok = decision == "curtail" and _covers(rec, hours)
+                row.update(window_ok=ok, agree=ok)
                 if decision == "curtail" and not ok:
                     row["note"] = f"window misses required hour(s) {row['required_hours']}"
             else:
@@ -263,6 +279,42 @@ def eval_cases(df: pd.DataFrame, path: Path = EVAL_CASES) -> pd.DataFrame:
                            note="stand_by accepted on a no_action case" if stand_by_ok else "")
         rows.append(row)
     return pd.DataFrame(rows, columns=EVAL_COLUMNS)
+
+
+# ---------------------------------------------------------------- dollars
+
+
+def facility_source(path: Path = FACILITY_PATH) -> dict:
+    """Where the facility came from: the file, repo-relative, and its sha256."""
+    return {"file": _display(path), "sha256": hashlib.sha256(Path(path).read_bytes()).hexdigest()}
+
+
+def _plain(value):
+    """A JSON-ready scalar: None for a missing value, numpy scalars unwrapped."""
+    if _missing(value):
+        return None
+    return value.item() if hasattr(value, "item") else value
+
+
+def dollars_summary(card: pd.DataFrame, pf: pd.DataFrame, facility: Mapping, sensitivity: Sequence[Mapping],
+                    source: dict, warnings: list[str]) -> dict:
+    """run.json's "dollars" block: the facility's source and values, the rule, the
+    perfect-foresight windows, the scorecard rows and any incomplete-period warning."""
+    return {
+        "facility": source,
+        "assumptions": {k: facility[k] for k in FACILITY_FIELDS},
+        "sensitivity_cost_per_mwh": [alt["curtail_cost_per_mwh"] for alt in sensitivity],
+        "rules": DOLLAR_NOTE,
+        "perfect_foresight_windows": [
+            {"day": str(r["day"]),
+             "window": None if _missing(r["window_start"]) else f"{int(r['window_start'])}-{int(r['window_end'])}",
+             "hours": int(r["hours"])}
+            for r in pf.to_dict("records")
+        ],
+        "scorecard": [{k: _plain(v) for k, v in rec.items()} for rec in card.to_dict("records")],
+        "complete": not warnings,
+        "warnings": list(warnings),
+    }
 
 
 # ---------------------------------------------------------------- output folder
@@ -449,6 +501,7 @@ class RunResult:
     report: str
     install_state: str  # "installed" or "installed_cleanup_failed"
     previous_path: Path
+    scorecard: pd.DataFrame
 
 
 def _clean(text: str) -> str:
@@ -458,7 +511,7 @@ def _clean(text: str) -> str:
 
 def _display(p) -> str:
     p = Path(os.path.abspath(p))
-    return str(p.relative_to(REPO_ROOT)) if p.is_relative_to(REPO_ROOT) else _clean(str(p))
+    return p.relative_to(REPO_ROOT).as_posix() if p.is_relative_to(REPO_ROOT) else _clean(str(p))
 
 
 def _csv(df: pd.DataFrame) -> bytes:
@@ -514,12 +567,31 @@ def run_full_backtest(
     data_dir=None,
     manifest: dict | None = None,
     log: Callable[[str], None] = print,
+    facility: Mapping | None = None,
+    sensitivity: Sequence[Mapping] | None = None,
 ) -> RunResult:
     """Replay ``days`` with the SAME leave-one-summer-out mapping, write one run
-    folder, swap it in, and return the tables and the terminal report."""
+    folder, swap it in, and return the tables and the terminal report.
+
+    ``facility=None`` (the default) reads decide/bench/facility.json and its cost
+    sensitivity facilities and records the file's sha256. A facility passed in
+    needs its ``sensitivity`` facilities too, and is recorded as passed in."""
     start = time.monotonic()
     days = sorted(days)
     summers = check_inputs(data, days, calibrations)
+    if facility is None:
+        if sensitivity is not None:
+            raise RunRefused("sensitivity facilities were passed without a facility")
+        facility, sensitivity, source = load_facility(), cost_sensitivity_facilities(), facility_source()
+    elif sensitivity is None:
+        raise RunRefused("a facility passed in needs its sensitivity facilities too")
+    else:
+        source = {"file": None, "sha256": None, "note": "passed in by the caller, not read from facility.json"}
+    try:
+        for f in (facility, *sensitivity):
+            check_facility(f)
+    except ValueError as exc:
+        raise RunRefused(f"facility refused: {exc}") from None
     out_abs = Path(os.path.abspath(out_dir))
     git = git_state([out_abs, _tmp_path(out_abs), _prev_path(out_abs)])  # before the temp folder exists
     folder = RunFolder(out_dir, overwrite)
@@ -529,6 +601,10 @@ def run_full_backtest(
         folder.write("backtest.csv", _csv(bt))
         totals = summarize(bt, fourcp, cfg)
         folder.write("totals.csv", _csv(totals))
+        card = scorecard(bt, fourcp, cfg, convention, facility, sensitivity)
+        folder.write("scorecard.csv", _csv(card))
+        warnings = incomplete_warnings(card)
+        dollars = dollars_summary(card, perfect_foresight(fourcp, summers, cfg), facility, sensitivity, source, warnings)
         peaks = peak_outcomes(bt, fourcp, cfg, convention)
         folder.write("peak_outcomes.csv", _csv(peaks))
         alarms = false_alarms(bt)
@@ -576,8 +652,10 @@ def run_full_backtest(
             },
             "peak_outcomes": {"official_peaks_supplied": len(peaks), **{s: int(counts.get(s, 0)) for s in PEAK_STATUSES}},
             "false_alarm_days": len(alarms),
+            "notice_applied_days": int((bt["notice_applied"] == True).sum()),  # noqa: E712
             "cap_applied_days": int(bt["cap_applied"].astype(bool).sum()),
             "convention_sensitive_days": int((bt["convention_sensitive"] == True).sum()),  # noqa: E712
+            "dollars": dollars,
             "honesty": honesty,
             "files": dict(sorted(folder.hashes.items())),
             "cost": COST,
@@ -594,14 +672,41 @@ def run_full_backtest(
         raise
     # ---- swap phase: a SwapError propagates unchanged (no fail(), no marker, nothing deleted)
     state = folder.install()
-    report = terminal_report(totals, peaks, alarms, cases, bt)
-    return RunResult(folder.out, bt, totals, peaks, alarms, cases, run_json, report, state, folder.prev)
+    report = terminal_report(totals, peaks, alarms, cases, bt, card, warnings)
+    return RunResult(folder.out, bt, totals, peaks, alarms, cases, run_json, report, state, folder.prev, card)
 
 
 # ---------------------------------------------------------------- terminal report
 
 
-def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFrame, cases: pd.DataFrame, bt: pd.DataFrame) -> str:
+def _usd(value) -> str:
+    return "" if _missing(value) else f"{value:,.0f}"
+
+
+def _count(value) -> str:
+    return "" if _missing(value) else str(int(value))
+
+
+def _dollar_lines(card: pd.DataFrame, warnings: Iterable[str]) -> list[str]:
+    alts = [c for c in card.columns if c.startswith("net_at_")]
+    head = (f"{'period':<13}{'row':<19}{'hits':>5}{'hours':>6}{'avoided':>10}{'cost':>9}{'net':>10}"
+            + "".join(f"{'@$' + c[len('net_at_'):]:>10}" for c in alts) + f"{'lost savings':>14}")
+    lines = ["", "DOLLARS (net = charges avoided - curtailment cost; lost savings are not subtracted)", "",
+             head, "-" * len(head)]
+    for _, r in card.iterrows():
+        lines.append(
+            f"{r['period']:<13}{r['row']:<19}{_count(r['hits']):>5}{_count(r['hours_curtailed']):>6}"
+            f"{_usd(r['charges_avoided']):>10}{_usd(r['curtail_cost']):>9}{_usd(r['net_dollars']):>10}"
+            + "".join(f"{_usd(r[c]):>10}" for c in alts) + f"{_usd(r['lost_savings']):>14}"
+        )
+        if r["row"] == "regret":
+            lines.append("")
+    lines += [f"WARNING: {w}" for w in warnings]
+    return lines
+
+
+def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFrame, cases: pd.DataFrame, bt: pd.DataFrame,
+                    card: pd.DataFrame | None = None, warnings: Iterable[str] = ()) -> str:
     lines = ["", "BASELINE BACKTEST (leave-one-summer-out calibration)", ""]
     status_by_month = {(d.year, d.month): s for d, s in zip(peaks["day"], peaks["status"])}
     alarm_months = Counter((d.year, d.month) for d in alarms["day"])
@@ -632,6 +737,9 @@ def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFr
         window = "-" if _missing(r["window_start"]) else f"{int(r['window_start'])}-{int(r['window_end'])}"
         p = "-" if _missing(r["peak_probability"]) else f"{r['peak_probability']:.2f}"
         extra = ""
+        if r["status"] == "notice_blocked" and not _missing(r["notice_window_start"]):
+            would = "have hit" if r["blocked_window_would_hit"] else "not have hit"
+            extra = f"; notice blocked window {int(r['notice_window_start'])}-{int(r['notice_window_end'])}, which would {would}"
         if r["status"] == "capped" and not _missing(r["uncapped_window_start"]):
             would = "have hit" if r["blocked_window_would_hit"] else "not have hit"
             extra = f"; blocked window {int(r['uncapped_window_start'])}-{int(r['uncapped_window_end'])} would {would}"
@@ -647,8 +755,11 @@ def terminal_report(totals: pd.DataFrame, peaks: pd.DataFrame, alarms: pd.DataFr
             f"got {str(r['decision'] or '-'):<10} window {window:<6} hours {r['required_hours'] or '-':<7} "
             f"agree {agree:<4} {r['label'] or ''} {r['note']}".rstrip()
         )
+    if card is not None and not card.empty:
+        lines += _dollar_lines(card, warnings)
     n_sens = int((bt["convention_sensitive"] == True).sum())  # noqa: E712
-    lines += ["", f"convention-sensitive days: {n_sens}", ""]
+    n_notice = int((bt["notice_applied"] == True).sum())  # noqa: E712
+    lines += ["", f"notice-blocked days: {n_notice}", f"convention-sensitive days: {n_sens}", ""]
     return "\n".join(lines)
 
 
@@ -673,16 +784,26 @@ def _path(arg: str) -> Path:
     return Path(os.path.abspath(arg))
 
 
+def day1_choice(day1: str, out: str | None) -> tuple[Policy, str]:
+    """The policy for --day1 and the run folder: --out if given, else that choice's default."""
+    policy, default_out = DAY1_CHOICES[day1]
+    return policy, str(default_out) if out is None else out
+
+
 def main(argv=None) -> int:
     p = argparse.ArgumentParser(prog="python -m learn.run", description=__doc__.split("\n\n")[0])
     p.add_argument("--data", default=str(DEFAULT_DATA), help="processed data folder (default: data/backtest)")
     p.add_argument("--summers", type=int, nargs="+", default=list(DEFAULT_SUMMERS), help="exactly two summers (default: 2023 2024)")
-    p.add_argument("--out", default=str(DEFAULT_OUT), help="run folder (default: learn/runs/baseline-2023-2024)")
+    p.add_argument("--out", default=None,
+                   help="run folder (default: learn/runs/baseline-2023-2024, or learn/runs/baseline-b-2023-2024 with --day1 skip)")
+    p.add_argument("--day1", choices=sorted(DAY1_CHOICES), default="run",
+                   help="day 1 of each month: run the baseline rule (Baseline A, default) or skip it with no_action (Baseline B)")
     p.add_argument("--overwrite", action="store_true", help="replace a recognized earlier run in --out")
     p.add_argument("--convention", choices=["end", "start"], default="end", help="reading of ERCOT's 4CP time (default: end)")
     p.add_argument("--with-honesty", type=int, default=0, metavar="N", help="also run the honesty check on N sample days (adds minutes)")
     raw = sys.argv[1:] if argv is None else list(argv)
     args = p.parse_args(raw)
+    policy, out = day1_choice(args.day1, args.out)
     started = time.monotonic()
     try:
         cfg = SenseConfig()  # defaults only: no environment variables are read
@@ -692,7 +813,7 @@ def main(argv=None) -> int:
         if len(summers) != 2:
             raise RunRefused("leave-one-summer-out needs exactly two summers")
         data_dir = _path(args.data)
-        preflight(args.out, args.overwrite)  # full folder checks BEFORE loading data or calibrating
+        preflight(out, args.overwrite)  # full folder checks BEFORE loading data or calibrating
         manifest = check_manifest(data_dir)
         print(f"loading {_display(data_dir)}")
         data = SenseData.load(data_dir)
@@ -714,7 +835,7 @@ def main(argv=None) -> int:
             peak_days = list(_peak_days(fourcp, summers, cfg).values())
             honesty_days = pick_honesty_days(days, peak_days, args.with_honesty)
         result = run_full_backtest(
-            data, fourcp, days, cfg, cals, args.out, convention=args.convention, honesty_days=honesty_days,
+            data, fourcp, days, cfg, cals, out, policy=policy, convention=args.convention, honesty_days=honesty_days,
             overwrite=args.overwrite, command=" ".join(["python -m learn.run", *map(shlex.quote, raw)]),
             data_dir=data_dir, manifest=manifest,
         )

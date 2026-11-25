@@ -1,6 +1,7 @@
 """Step 8: python -m learn.run and run_full_backtest. All data SYNTHETIC: two short
 summers (1-12 July 2023 and 2024); the real-data run is not part of these tests."""
 
+import csv
 import hashlib
 import json
 import os
@@ -12,6 +13,8 @@ import pandas as pd
 import pytest
 
 import learn.run
+import learn.scorecard
+from decide.bench.tools import FACILITY_PATH, cost_sensitivity_facilities, load_facility
 from learn.backtest import BACKTEST_COLUMNS, LIMITATIONS, run_backtest
 from learn.calibration import Calibration, leave_one_summer_out_calibrations
 from learn.run import (
@@ -21,6 +24,7 @@ from learn.run import (
 from learn.tests.test_calibration import _bumped, _concat
 from learn.tests.test_totals import _df, _row, capped, curtail, hit, no_action, unscored
 from learn.tests.test_totals import _fourcp as _fourcp_totals
+from learn.scorecard import FACILITY_FIELDS, SCORECARD_ROWS, scorecard_columns
 from learn.totals import summarize
 from sense.config import CT, REPO_ROOT, SenseConfig
 from sense.store import SenseData, dataset_path, save_frame
@@ -132,6 +136,13 @@ def test_b_run_json_has_provenance_and_limitations_and_no_secrets(data, cals, cf
     assert set(meta["files"]) == set(OUTPUT_FILES)
     for name, sha in meta["files"].items():
         assert hashlib.sha256((res.out_dir / name).read_bytes()).hexdigest() == sha
+    dollars = meta["dollars"]
+    assert dollars["facility"] == {"file": "decide/bench/facility.json",
+                                   "sha256": hashlib.sha256(FACILITY_PATH.read_bytes()).hexdigest()}
+    facility = load_facility()
+    assert dollars["assumptions"] == {k: facility[k] for k in FACILITY_FIELDS}
+    assert dollars["sensitivity_cost_per_mwh"] == [f["curtail_cost_per_mwh"] for f in cost_sensitivity_facilities()] == [100.0, 400.0]
+    assert dollars["rules"] in meta["limitations"]
 
 
 def test_f_two_runs_give_identical_csv_files(data, cals, cfg, tmp_path, cases_file):
@@ -145,6 +156,40 @@ def test_month_by_month_replay_equals_one_run(data, cals, cfg, tmp_path, cases_f
     res = _run(data, cals, cfg, tmp_path / "run", cases_file)
     whole = run_backtest(data, _fourcp_season(), DAYS, cfg, calibrations=cals)
     pd.testing.assert_frame_equal(res.backtest, whole)
+
+
+def test_the_scorecard_is_written_reported_and_warns_on_a_partial_season(data, cals, cfg, tmp_path, cases_file):
+    res = _run(data, cals, cfg, tmp_path / "run", cases_file)
+    card = pd.read_csv(res.out_dir / "scorecard.csv")
+    assert list(card.columns) == scorecard_columns([100.0, 400.0])
+    assert list(card["row"].drop_duplicates()) == list(SCORECARD_ROWS)
+    assert list(card["period"].drop_duplicates()) == ["2023 summer", "2024 summer", "total"]
+    run = card[card["row"] == "run"].set_index("period")
+    summers = ["2023 summer", "2024 summer"]
+    assert (run.loc[summers, "peaks"] == 4).all() and run.loc["total", "peaks"] == 8
+    assert (run.loc[summers, "peaks_not_supplied"] == 3).all()
+    assert run.loc["total", "net_dollars"] == run.loc["2023 summer", "net_dollars"] + run.loc["2024 summer", "net_dollars"]
+    dollars = res.run_json["dollars"]
+    assert dollars["complete"] is False and len(dollars["warnings"]) == 3  # both summers and the total: 1-12 July only
+    assert all("not every in-season day was supplied" in w for w in dollars["warnings"])
+    assert len(dollars["scorecard"]) == len(card)
+    assert "DOLLARS" in res.report and "WARNING: 2023 summer" in res.report
+
+
+def test_a_facility_passed_in_needs_its_sensitivity_facilities_and_is_recorded_as_passed_in(
+    data, cals, cfg, tmp_path, cases_file
+):
+    facility = load_facility()
+    with pytest.raises(RunRefused, match="sensitivity"):
+        _run(data, cals, cfg, tmp_path / "a", cases_file, facility=facility)
+    assert not (tmp_path / "a").exists()
+    with pytest.raises(RunRefused, match="NOTICE_HOURS"):
+        _run(data, cals, cfg, tmp_path / "b", cases_file, facility={**facility, "notice_hours": 3},
+             sensitivity=cost_sensitivity_facilities())
+    assert not (tmp_path / "b").exists()
+    res = _run(data, cals, cfg, tmp_path / "c", cases_file, facility=facility, sensitivity=cost_sensitivity_facilities())
+    assert res.run_json["dollars"]["facility"]["sha256"] is None
+    assert "passed in" in res.run_json["dollars"]["facility"]["note"]
 
 
 # ---------------------------------------------------------------- (c), (d), (e) refusals
@@ -201,6 +246,8 @@ def test_g_each_peak_status_in_precedence_order(cfg):
         no_action(date(2023, 6, 20)),                                              # not_curtailed
         _row(date(2023, 7, 15), "stand_by", cap_applied=True, uncapped=(12, 14)),  # capped, would not hit
         _row(date(2023, 8, 18), "stand_by"),                                       # not_curtailed (policy's own stand_by)
+        {**_row(date(2023, 9, 4), "stand_by"), "notice_applied": True,
+         "notice_window_start": 16, "notice_window_end": 18},                      # notice_blocked, would hit
         curtail(date(2023, 8, 2)),                                                 # false alarm: never a peak row
     ]
     df = _df(rows)
@@ -212,6 +259,8 @@ def test_g_each_peak_status_in_precedence_order(cfg):
     assert out.loc[date(2024, 9, 4), "status"] == "curtail_wrong_window"
     assert out.loc[date(2023, 6, 20), "status"] == "not_curtailed"
     assert out.loc[date(2023, 8, 18), "status"] == "not_curtailed"
+    assert out.loc[date(2023, 9, 4), "status"] == "notice_blocked"
+    assert out.loc[date(2023, 9, 4), "blocked_window_would_hit"] == True  # noqa: E712
     assert date(2023, 8, 2) not in out.index
     assert set(out["status"]) <= set(PEAK_STATUSES)
     totals = summarize(df, _fourcp_totals((2023, 2024)), cfg)
@@ -262,6 +311,62 @@ def test_h_a_curtail_case_agrees_only_if_its_window_covers_the_required_hours(tm
     assert out.loc[case_id, "agree"] == agree
     assert out.loc[case_id, "window_ok"] == agree
     assert out.loc[case_id, "required_hours"] == ("16, 17" if case_id == "P1" else "17")
+
+
+def test_h_a_stand_by_row_carrying_a_window_has_window_ok_false(tmp_path):
+    """A blocked or downgraded call may keep its window; it still does not cover the
+    peak. window_ok and agree are False, the same as grade_call."""
+    from decide.bench.grading import grade_call
+
+    cases = tmp_path / "cases.csv"
+    cases.write_text(
+        "case_id,day,type,expected_decision,must_include_hour_end,must_include_hour_start,hour_depends_on_convention,reason\n"
+        "P1,2024-07-15,peak,curtail,16,17,true,SYNTHETIC convention-dependent\n"
+    )
+    case = next(csv.DictReader(cases.open()))
+    for decision in ("stand_by", "no_action"):
+        out = eval_cases(_df([_row(date(2024, 7, 15), decision, (16, 18))]), cases).set_index("case_id")
+        assert out.loc["P1", "window_start"] == 16 and out.loc["P1", "window_end"] == 18
+        assert out.loc["P1", "window_ok"] == False and out.loc["P1", "agree"] == False  # noqa: E712
+        g = grade_call({"decision": decision, "window": {"start_hour": 16, "end_hour": 18}, "confidence": 0.5,
+                        "dollars_at_stake": 0.0, "evidence": []}, case)
+        assert (g["window_ok"], g["agrees"]) == (out.loc["P1", "window_ok"], out.loc["P1", "agree"])
+
+
+def _m3(monkeypatch):
+    """Mutation M3 from docs/incident_log.md: each missed peak also subtracts the stake
+    from net_dollars, leaving charges avoided and curtailment cost unchanged."""
+    real = learn.scorecard.day_dollars
+
+    def mutated(rows, facility):
+        out = real(rows, facility)
+        miss = (out["label"] == "miss").to_numpy()
+        out.loc[miss, "net_dollars"] = out.loc[miss, "net_dollars"] - float(facility["charges_at_stake_per_peak_usd"])
+        return out
+
+    monkeypatch.setattr(learn.scorecard, "day_dollars", mutated)
+
+
+def test_the_scorecard_refuses_a_net_that_is_not_avoided_minus_cost(data, cals, cfg, tmp_path, cases_file, monkeypatch):
+    res = _run(data, cals, cfg, tmp_path / "clean", cases_file)
+    assert (res.backtest["label"] == "miss").any()  # the mutation has a row to act on
+    _m3(monkeypatch)
+    with pytest.raises(ValueError, match=r"run at \$200/MWh: .* has net_dollars .* minus curtailment cost"):
+        _run(data, cals, cfg, tmp_path / "m3", cases_file)
+
+
+def test_the_net_check_covers_perfect_foresight_too(data, cals, cfg, tmp_path, cases_file, monkeypatch):
+    real = learn.scorecard.day_dollars
+
+    def pf_only(rows, facility):
+        out = real(rows, facility)
+        if "as_of" not in rows.columns:  # perfect-foresight rows (_reference_rows) have no as_of
+            out["net_dollars"] = out["net_dollars"] + 1.0
+        return out
+
+    monkeypatch.setattr(learn.scorecard, "day_dollars", pf_only)
+    with pytest.raises(ValueError, match="perfect foresight at"):
+        _run(data, cals, cfg, tmp_path / "pf", cases_file)
 
 
 # ---------------------------------------------------------------- (i), (j) command line
@@ -604,3 +709,20 @@ def test_n_the_misses_section_lists_only_misses(cfg):
     assert all(s in misses for s in ("unscored_peak", "capped", "curtail_wrong_window"))
     table = report.split("MISSES")[0]
     assert "2024-06" in table and "hit" in table
+
+
+def test_a_notice_blocked_peak_is_counted_reported_and_listed_as_a_miss(data, cals, cfg, tmp_path, cases_file):
+    from learn.tests.test_backtest import _force
+
+    res = run_full_backtest(data, _fourcp_season(), [PEAK_2023, PEAK_2024], cfg, cals, tmp_path / "run",
+                            policy=_force("curtail", (8, 12)), eval_cases_path=cases_file, log=lambda s: None)
+    peaks = res.peaks.set_index("day")
+    assert set(peaks["status"]) == {"notice_blocked"}
+    assert (peaks["notice_window_start"] == 8).all() and (peaks["blocked_window_would_hit"] == False).all()  # noqa: E712
+    assert res.run_json["peak_outcomes"]["notice_blocked"] == 2
+    assert res.run_json["notice_applied_days"] == 2 and res.run_json["cap_applied_days"] == 0
+    assert sum(res.run_json["peak_outcomes"][s] for s in PEAK_STATUSES) == res.run_json["peak_outcomes"]["official_peaks_supplied"]
+    misses = res.report.split("MISSES")[1].split("EVALUATION CASES")[0]
+    assert "notice_blocked" in misses and "notice blocked window 8-12, which would not have hit" in misses
+    assert "notice-blocked days: 2" in res.report
+    assert list(pd.read_csv(res.out_dir / "peak_outcomes.csv").columns) == PEAK_COLUMNS

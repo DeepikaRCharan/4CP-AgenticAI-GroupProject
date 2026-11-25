@@ -11,7 +11,10 @@ policy: a curtail call made when ``MAX_CURTAIL_DAYS_PER_MONTH`` curtail days are
 already used this month becomes "stand_by". Step 5 (``learn.totals``) adds the
 monthly and summer totals. Step 6 adds leave-one-summer-out calibration as an
 opt-in (``calibrations=``, built by ``learn.calibration``); the default keeps
-scoring with the sd and bias in ``cfg``.
+scoring with the sd and bias in ``cfg``. Step 9a enforces the facility's
+notice (``NOTICE_HOURS``) as a hard check in ``run_backtest``, before the cap.
+Step 9b (``learn.scorecard``) prices the labelled calls in dollars; see
+``DOLLAR_NOTE``.
 
 Unscorable days: if the scan produced no RiskResult (missing data, or the risk
 model is not calibrated), the day gets ``scored=False`` and a reason. It has no
@@ -21,9 +24,11 @@ misses is a separate, open decision.
 
 Limitations of this baseline backtest (``LIMITATIONS`` is written into
 every run's output):
-- The facility's curtailment notice (assumed 2 hours) is NOT enforced. A window
-  that starts less than 2 hours after the scan is scored as if the facility
-  could act on it. Enforce this before calculating any simulated dollar savings.
+- The facility's curtailment notice (2 hours, ``NOTICE_HOURS``) is enforced as a
+  hard check: a curtail call whose window starts less than 2 hours after the
+  decision scan is replaced by stand_by (``notice_applied``) before the monthly
+  cap, so it never uses a curtail day. The checker never edits a call, it only
+  blocks it. Dollar scoring is included: see ``DOLLAR_NOTE``.
 - The monthly cap (3 curtail days) IS enforced, counting curtail days in date
   order. The running count includes only curtailments on the days supplied, so
   it may underestimate the real monthly usage. Policies can react to
@@ -50,7 +55,7 @@ from learn.outcome import Convention, Decision
 from learn.reconcile import classify
 from schemas import RiskResult
 from schemas.window import TimeWindow
-from sense.config import SenseConfig
+from sense.config import CT, SenseConfig
 from sense.risk import NotCalibratedError, NotScorableError, score
 from sense.schedule import scan_times
 from sense.snapshot import build_snapshot
@@ -59,6 +64,13 @@ from sense.store import SenseData
 MAX_CURTAIL_DAYS_PER_MONTH = 3
 """Facility assumption: at most this many curtail days per calendar month.
 A hard check in ``run_backtest``; one curtail day is one day, whatever its window."""
+
+NOTICE_HOURS = 2
+"""Facility assumption: a curtailment needs this many whole hours' notice. A hard
+check in ``run_backtest``, run before the cap. The same arithmetic as the
+orchestrator's draft check (decide/checks.py, #15:
+start_hour >= current_hour + notice_hours) and docs/code_checks.md; that check
+refuses an agent draft, this one blocks a final call."""
 
 CAP_COUNT_NOTE = (
     "The running count includes only curtailments on the days supplied, so it may "
@@ -104,10 +116,33 @@ HONESTY_NOTE = (
     "which come after the scan (a retrospective check; see CALIBRATION_NOTE)."
 )
 
+DOLLAR_NOTE = (
+    "Dollar scoring (learn.scorecard, scorecard.csv): net dollars = charges avoided minus the cost of "
+    "curtailing. Charges avoided are charges_at_stake_per_peak_usd for every hit that holds under both "
+    "readings of ERCOT's time (a convention-sensitive hit earns $0 and is counted in "
+    "hits_convention_sensitive); the cost is "
+    "curtailable_mw x hours x curtail_cost_per_mwh for every final curtail window (hits, false alarms "
+    "and wrong-window curtails). A miss, an unscored or unsupplied peak, stand_by, no_action and a "
+    "notice- or cap-blocked call are $0. Lost savings (charges_at_stake_per_peak_usd for every official "
+    "peak not credited) are reported beside net dollars and never subtracted. The numbers come from "
+    "decide/bench/facility.json, which learn.run reads and passes in; run.json records its sha256, the "
+    "values used and the sensitivity costs. The Blueprint's \"Miss one and they don't\" could be read as "
+    "one miss losing the whole year's savings; the scorecard reads the facility's per-peak figure "
+    "instead, so each covered peak saves its own share. Perfect foresight is the shortest whole-hour "
+    "window, starting at least NOTICE_HOURS after the peak day's first scan, that covers the peak under "
+    "both readings of ERCOT's time (the evaluation cases' conservative rule); regret is perfect "
+    "foresight minus this run. A day-1 scan has no month-to-date peak, so Sense sets p = 1.0 by rule "
+    "(method no-month-peak) and the baseline rule alerts: a day-1 hit comes from that rule, not from a "
+    "forecast, so report it separately. 2023 dollars are a retrospective check, not a forward-time test: "
+    "2023 days use 2024's calibration (see CALIBRATION_NOTE); only 2024 dollars are forward."
+)
+
 LIMITATIONS: tuple[str, ...] = (
-    "Facility notice (assumed 2 hours) is not enforced: a curtail window starting "
-    "less than 2 hours after the scan is scored as feasible. It must be enforced "
-    "before any simulated dollar savings are calculated.",
+    f"Facility notice ({NOTICE_HOURS} hours, NOTICE_HOURS) is enforced as a hard check: "
+    f"a curtail call whose window starts less than {NOTICE_HOURS} hours after the "
+    "decision scan is replaced by stand_by (notice_applied) before the monthly cap, "
+    "so it never uses a curtail day. Dollar scoring is included: see DOLLAR_NOTE.",
+    DOLLAR_NOTE,
     f"The monthly cap is enforced: at most {MAX_CURTAIL_DAYS_PER_MONTH} curtail days "
     "per month; a later curtail call that month is replaced by stand_by "
     "(cap_applied). " + CAP_COUNT_NOTE,
@@ -156,7 +191,10 @@ def baseline_policy(
     - No result (``result is None``): unscored, with ``unscored_reason``. It is not
       treated as "no_action".
 
-    The 2-hour facility notice is not checked here; see ``LIMITATIONS``.
+    The 2-hour facility notice is not checked here: ``run_backtest`` enforces it
+    afterwards as a hard check, before the cap, as for every policy. The checker
+    never edits a call, it only blocks it (curtail becomes stand_by); see
+    ``LIMITATIONS``.
     ``events_used`` (curtail days already used this month) is ignored: the
     baseline does not react to the cap, and ``run_backtest`` applies the cap to
     its call afterwards, as for every policy.
@@ -273,6 +311,33 @@ this month by the days supplied, before this day) into the day's call.
 one; an agent policy forwards ``events_used``, for example to
 ``ReplayData.toolbox_at(ts, events_used_this_month=events_used)``."""
 
+
+def skip_day_one(policy: Policy) -> Policy:
+    """``policy`` with day 1 of every month replaced by no_action, with a reason.
+
+    Day 1's decision scan has no month-to-date peak yet, so Sense sets p = 1.0 by
+    rule (method "no-month-peak") and the baseline always alerts. This is a policy
+    rule, so it runs before run_backtest's hard checks: a no_action call is never
+    notice-blocked and uses no curtail day against the monthly cap. An unscored
+    day 1 stays unscored. Every other day gets ``policy``'s call, unchanged."""
+
+    def skip(result: RiskResult | None, unscored_reason: str | None, events_used: int) -> DayCall:
+        if result is not None and result.record.timestamp.astimezone(CT).day == 1:
+            why = ("no month-to-date peak yet, so p = 1.0 by rule, not a forecast"
+                   if result.method == "no-month-peak"
+                   else f"p = {result.record.peak_probability:.2f} ({result.method})")
+            return DayCall(scored=True, decision="no_action",
+                           reason=f"day 1 skipped (Baseline B): {why}; no curtail day used")
+        return policy(result, unscored_reason, events_used)
+
+    skip.__name__ = f"{getattr(policy, '__name__', type(policy).__name__)}_skip_day1"
+    return skip
+
+
+baseline_b_policy = skip_day_one(baseline_policy)
+"""Baseline B: the baseline rule, with no action on day 1 of every month.
+run.json records it as policy "baseline_policy_skip_day1"."""
+
 BACKTEST_COLUMNS: list[str] = [
     "day",
     "as_of",
@@ -288,6 +353,9 @@ BACKTEST_COLUMNS: list[str] = [
     "forecast_peak_mw",
     "forecast_peak_hour",
     "month_to_date_peak_mw",
+    "notice_applied",
+    "notice_window_start",
+    "notice_window_end",
     "cap_applied",
     "events_used_before",
     "uncapped_window_start",
@@ -323,6 +391,13 @@ def run_backtest(
 
     ``peak_probability`` and ``baseline_alert`` are the risk score's, whatever the
     policy decided.
+
+    Facility notice (hard check 1): after the policy returns, a scored curtail
+    whose window starts less than NOTICE_HOURS after the decision scan becomes
+    "stand_by" with a "notice:" reason (``_apply_notice``); ``notice_applied`` is
+    True and the blocked window is kept in ``notice_window_start`` /
+    ``notice_window_end``. The checker never edits a call, it only blocks it. It
+    runs before the cap, so a notice-blocked call never uses a curtail day.
 
     Monthly cap: days are replayed in date order (rows still come back in the
     order given). Each policy call gets ``events_used``, the curtail days already
@@ -368,7 +443,8 @@ def run_backtest(
         events_used = used.get(month, 0)
         replay = replay_day(day, data, cfg, decision_hour, calibrations)
         proposed = _call_for(replay, policy, events_used)
-        call, cap_applied = _apply_cap(proposed, events_used)
+        checked, notice_applied = _apply_notice(proposed, replay.as_of)  # hard check 1: notice
+        call, cap_applied = _apply_cap(checked, events_used)             # hard check 2: monthly cap
         if call.scored and call.decision == "curtail":
             used[month] = events_used + 1
         outcome = None
@@ -395,10 +471,13 @@ def run_backtest(
             "forecast_peak_mw": replay.forecast_peak_mw,
             "forecast_peak_hour": replay.forecast_peak_hour,
             "month_to_date_peak_mw": replay.month_to_date_peak_mw,
+            "notice_applied": notice_applied,
+            "notice_window_start": proposed.window.start_hour if notice_applied else None,
+            "notice_window_end": proposed.window.end_hour if notice_applied else None,
             "cap_applied": cap_applied,
             "events_used_before": events_used,
-            "uncapped_window_start": proposed.window.start_hour if cap_applied else None,
-            "uncapped_window_end": proposed.window.end_hour if cap_applied else None,
+            "uncapped_window_start": checked.window.start_hour if cap_applied else None,
+            "uncapped_window_end": checked.window.end_hour if cap_applied else None,
             "cap_count_complete": complete[day],
             "calibration_kind": replay.calibration_kind,
             "calibration_year": replay.calibration_year,
@@ -442,6 +521,31 @@ def _call_for(replay: DayReplay, policy: Policy, events_used: int) -> DayCall:
             f"policy returned a scored call for {replay.day}, which the scan could not score ({reason})"
         )
     return call
+
+
+def _apply_notice(call: DayCall, as_of) -> tuple[DayCall, bool]:
+    """The call once the facility notice is checked, and whether it was blocked.
+
+    The checker never edits a call, it only blocks it: a scored curtail whose
+    window starts less than NOTICE_HOURS after ``as_of`` becomes stand_by (no
+    window; the caller keeps the blocked window); every other call is returned
+    unchanged. In minutes, with ``as_of`` converted to US Central: blocked if
+    start_hour*60 < as_of.hour*60 + as_of.minute + NOTICE_HOURS*60."""
+    if not (call.scored and call.decision == "curtail"):
+        return call, False
+    local = pd.Timestamp(as_of)
+    if local.tzinfo is None:
+        raise ValueError("as_of needs a time zone")
+    local = local.tz_convert(CT)
+    earliest = local.hour * 60 + local.minute + NOTICE_HOURS * 60
+    if call.window.start_hour * 60 >= earliest:
+        return call, False
+    hour, minute = divmod(earliest, 60)
+    reason = (
+        f"notice: the facility needs {NOTICE_HOURS} h notice, so a curtail window can start "
+        f"at {hour:02d}:{minute:02d} at the earliest, not {call.window.start_hour:02d}:00"
+    )
+    return DayCall(scored=True, decision="stand_by", reason=reason), True
 
 
 def _apply_cap(call: DayCall, events_used: int) -> tuple[DayCall, bool]:
