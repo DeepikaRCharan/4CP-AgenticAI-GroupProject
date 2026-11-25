@@ -13,6 +13,7 @@ environment or in .env.
     python -m decide.run_bench E01 E05 E07            # the three fixed cases
     python -m decide.run_bench --all                  # all nine
     python -m decide.run_bench --all --analyst-prompt path/to/analyst_v3.md
+    python -m decide.run_bench E05 --events-used 3    # no curtail days left: the cap
     python -m decide.run_bench --compare analyst_v2 analyst_v3   # from saved traces, no API calls
 """
 
@@ -60,16 +61,30 @@ def bench_case(case_id: str, events_used_this_month: int = 0) -> tuple[Case, Sca
     return case, context, tools
 
 
-def run_one(case_row: dict, *, settings: DecideSettings, client: Any = None, save: bool = True) -> dict:
-    """Run, grade and (optionally) save one case; returns a summary row."""
-    case, context, tools = bench_case(case_row["case_id"])
+def run_one(
+    case_row: dict,
+    *,
+    settings: DecideSettings,
+    client: Any = None,
+    save: bool = True,
+    events_used_this_month: int = 0,
+) -> dict:
+    """Run, grade and (optionally) save one case; returns a summary row.
+
+    With ``events_used_this_month`` > 0 the case is labelled ``<id>-used<N>``
+    (e.g. E05-used3), so a cap run never overwrites the case's normal trace and
+    never enters ``compare``.
+    """
+    case, context, tools = bench_case(case_row["case_id"], events_used_this_month)
+    if events_used_this_month:
+        case = case.model_copy(update={"case_id": f"{case.case_id}-used{events_used_this_month}"})
     result: DecideResult = run_case(case, context, toolbox=tools, client=client, settings=settings)
     final = result.case.final_call
     grade = grade_call(final.model_dump(mode="json"), case_row)
     models = sorted({run.model for run in result.trace if run.model})
 
     if save:
-        from demo.save_run import save_run  # demo/ arrives with PR #13
+        from demo.save_run import save_run
 
         save_run(
             result,
@@ -129,6 +144,13 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument("--all", action="store_true", help="all nine cases")
     parser.add_argument("--analyst-prompt", type=Path, help="run a different Analyst prompt file")
     parser.add_argument("--no-save", action="store_true", help="don't write demo/traces")
+    parser.add_argument(
+        "--events-used",
+        type=int,
+        default=0,
+        metavar="N",
+        help="curtail days already used this month (3 leaves none, to exercise the monthly cap)",
+    )
     parser.add_argument("--compare", nargs="+", metavar="VERSION", help="compare saved runs, e.g. analyst_v2 analyst_v3")
     args = parser.parse_args(argv)
 
@@ -151,7 +173,9 @@ def main(argv: list[str] | None = None) -> None:
     summary = []
     for case_row in rows:
         print(f"Running {case_row['case_id']} ...", flush=True)
-        summary.append(run_one(case_row, settings=settings, save=not args.no_save))
+        summary.append(
+            run_one(case_row, settings=settings, save=not args.no_save, events_used_this_month=args.events_used)
+        )
     print()
     print(markdown_table(summary, ["case", "expected", "decision", "window", "agrees", "outcome", "analyst", "models"]))
 

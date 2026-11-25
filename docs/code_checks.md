@@ -26,10 +26,10 @@ fallback); a Skeptic review that fails its checks twice also ends in `stand_by`.
 | Round is true | Code sets `round`; ignore the model's value |
 | Loop is capped | After round 2 with no approval, store `final_call.decision = "stand_by"` |
 | Objections match verdict | Empty for `approve`, not empty for `revise` or `downgrade` |
-| Downgrade only from curtail | `downgrade` is allowed only when the draft is `curtail`; store `final_call.decision = "stand_by"` |
+| Downgrade only from curtail | `downgrade` is allowed only when the draft is `curtail`; otherwise re-ask the Skeptic (it should use `revise`). A valid downgrade stores `final_call.decision = "stand_by"` |
 
 ## On every run
 
-- Log `prompt_version` (analyst_v2, skeptic_v2) with the case, and the model
+- Log `prompt_version` (analyst_v3, skeptic_v2) with the case, and the model
   that actually answered each agent run (a refusal fallback can switch it).
 - Only delivery code sends alerts and sets `delivered_at`.
