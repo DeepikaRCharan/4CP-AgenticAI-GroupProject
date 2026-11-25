@@ -142,7 +142,7 @@ def show_final(run: dict) -> None:
             return
         cols = st.columns(3)
         cols[0].metric("Call", LABELS.get(final["decision"], final["decision"]))
-        cols[1].metric("Confidence", f"{final['confidence']:.2f}")
+        cols[1].metric("Confidence" if run.get("outcome") == "approved" else "Analyst's confidence", f"{final['confidence']:.2f}")
         cols[2].metric("At stake", f"${final['dollars_at_stake']:,.0f}")
         st.markdown(f"Window: **{window(final['window'])}**")
         if final.get("evidence"):
