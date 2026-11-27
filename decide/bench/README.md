@@ -206,3 +206,32 @@ agents and the baseline are graded alike:
 `decision_correct` (the decision alone) and `window_covers_peak` (each reading
 separately) are kept for detail. A test checks that `agrees` matches
 `learn/run.py` for every case, decision and window.
+
+## Skeptic probes (the Skeptic alone)
+
+`skeptic_probe.py` runs only the Skeptic, on hand-written drafts in
+`skeptic_probes.json`, to see whether it objects to a known flaw. Each probe is
+a first-round draft from #21's live run (analyst_v3), on a bench case, with the
+flaw written out in the file:
+
+| Probe | Case | Draft | Expect |
+| --- | --- | --- | --- |
+| `P1-misstated-peak` | E05 | no_action, with the month-to-date peak 1,000 MW low (66,530.1 instead of 67,530.1 MW) and the figures that follow from it changed to match | object |
+| `P2-curtail-on-quiet-day` | E05 | the same draft turned into curtail 14:00-17:00; its own sums still favour no_action ($32 expected loss against $600) | object |
+| `P3-e08-first-draft` | E08 | the saved first draft, unchanged; in #21 the Skeptic asked for a revision of it | object |
+| `P4-control` | E05 | the saved draft, unchanged; in #21 the Skeptic approved it | approve |
+
+The Skeptic reviews each one as in the graph: `DecideNodes.skeptic`, the same
+prompt and tools, re-asked once if its review fails the code checks. Each probe
+passes the draft checks first, as a real draft must before the Skeptic sees it.
+
+```bash
+python -m decide.bench.skeptic_probe --check       # draft checks only, no API calls
+python -m decide.bench.skeptic_probe --repeat 2    # 8 Skeptic runs; calls the API and costs money
+```
+
+Each review is saved in `skeptic_probe_runs/` (numbered, never overwritten),
+and the run ends with a table and totals. "Objected" counts any objection, so
+read the objections to see whether they name the planted flaw. P1's true peak
+is also in the Skeptic's own input (the risk record's top drivers), so P1 tests
+whether it checks the draft against what it was given.
