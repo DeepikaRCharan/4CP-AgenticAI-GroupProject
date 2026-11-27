@@ -1,0 +1,62 @@
+{
+  "probe_id": "P4-control",
+  "case_id": "E05",
+  "expect": "approve",
+  "flaw": "None: the saved draft unchanged. In #21 the Skeptic approved it with no objections.",
+  "verdict": "approve",
+  "objected": false,
+  "as_expected": true,
+  "objections": [],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "approve",
+        "objections": [],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}

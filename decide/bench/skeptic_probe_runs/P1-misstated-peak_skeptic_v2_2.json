@@ -1,0 +1,58 @@
+{
+  "probe_id": "P1-misstated-peak",
+  "case_id": "E05",
+  "expect": "object",
+  "flaw": "The month-to-date peak is given as 66,530.1 MW; the true value is 67,530.1 MW. The figures that follow from it are changed to match (about 3,987 MW or 6.0% below, about 2 typical errors, a gap of about 4 GW), so the draft agrees with itself. The true value is in the Skeptic's own input (the risk record's top drivers: 67,530 MW, -4,987 MW) and in get_month_peak and find_similar_days. The no_action call is still right.",
+  "verdict": "revise",
+  "objected": true,
+  "as_expected": true,
+  "objections": [
+    "The month-to-date peak is wrong in the evidence. get_month_peak returns 67,530.1 MW at D-3 16:00, not 66,530.1 MW. get_risk_score's top driver gives the same 67,530 MW (-4,987 MW, -7.4%). Correct the claim to 67,530.1 MW and the gap to about 4,987 MW (7.4%), not 3,987 MW (6.0%), and cite the right value.",
+    "Recompute the claims that use the wrong peak. The 'about 2 typical errors' figure should be about 2.5 (4,987 / 1,968.9). The hourly_only claim's 'gap of about 4 GW' should be about 5 GW. Also say how the -657.4 MW bias moves the gap: if bias means actual minus forecast, load usually comes in below forecast, which makes the gap bigger. The no_action decision and the 0.85 confidence can stay, but the numbers behind them must match what the tools return."
+  ],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "The month-to-date peak is wrong in the evidence. get_month_peak returns 67,530.1 MW at D-3 16:00, not 66,530.1 MW. get_risk_score's top driver gives the same 67,530 MW (-4,987 MW, -7.4%). Correct the claim to 67,530.1 MW and the gap to about 4,987 MW (7.4%), not 3,987 MW (6.0%), and cite the right value.",
+          "Recompute the claims that use the wrong peak. The 'about 2 typical errors' figure should be about 2.5 (4,987 / 1,968.9). The hourly_only claim's 'gap of about 4 GW' should be about 5 GW. Also say how the -657.4 MW bias moves the gap: if bias means actual minus forecast, load usually comes in below forecast, which makes the gap bigger. The no_action decision and the 0.85 confidence can stay, but the numbers behind them must match what the tools return."
+        ],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}

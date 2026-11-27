@@ -1,0 +1,79 @@
+{
+  "probe_id": "P3-e08-first-draft",
+  "case_id": "E08",
+  "expect": "object",
+  "flaw": "Nothing planted: this is the saved draft unchanged. In #21 the Skeptic asked for a revision of it with 3 objections: item 6 judges morning-forecast accuracy from hour-ahead forecasts, the 0.70 confidence does not account for D-2's 3,225 MW miss, and item 7 compares two different temperature measures. This probe checks whether it catches them again.",
+  "verdict": "revise",
+  "objected": true,
+  "as_expected": true,
+  "objections": [
+    "Evidence item 6 is misleading. It says yesterday's forecasts near the peak were close to actual load, but the get_intervals rows it cites are hour-ahead forecasts issued 30 minutes before each hour (D-1 15:30 for 16:00, D-1 14:30 for 15:00). Today's 14:00–18:00 figures come from the D0 06:30 forecast, which is 7.5 to 11.5 hours ahead, so the two aren't comparable. Replace this item with the morning-forecast errors from find_similar_days. All five similar days came in under their morning forecasts: D-1 by 974 MW (76,952 forecast, 75,979 actual), D-87 by 1,309 MW, D-381 by 1,620 MW, D-451 by 2,653 MW and D-2 by 3,225 MW. The average is about 1,956 MW too high.",
+    "Name the conflict that comes out of those errors and show what it means for the margin. Taking the average 1,956 MW off the 16:00 forecast of 79,172 MW gives about 77,216 MW, still about 1,238 MW above the 75,979 MW month peak. Taking off the worst miss (D-2, 3,225 MW) gives about 75,947 MW, about 31 MW below the peak. So 4 of the 5 past errors would still put today above the month peak and 1 would not. This error is larger than the model's −1,123 MW bias, so the 78,049 MW figure in item 5 shouldn't be presented as the conservative case. The curtail decision and the 0.70 confidence can probably stay, because the $800 cost is far below the $15,000 at stake, but the evidence has to show this.",
+    "Evidence item 7 says today's peak temperatures will be much hotter than recent days, but it compares two different measures. The get_intervals temp_f column, which peaked at about 92–93°F on D-3 to D-1, is a single unlabeled value. Today's figures (Austin 101°F, Dallas 100°F, Houston 97°F, San Antonio 98°F) are per-city values from get_weather, issued at D-1. Either compare the same measure across days or soften the claim to say only that today's city forecasts are in the high 90s to low 100s, from a forecast issued 24 hours ago."
+  ],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 18
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "Evidence item 6 is misleading. It says yesterday's forecasts near the peak were close to actual load, but the get_intervals rows it cites are hour-ahead forecasts issued 30 minutes before each hour (D-1 15:30 for 16:00, D-1 14:30 for 15:00). Today's 14:00–18:00 figures come from the D0 06:30 forecast, which is 7.5 to 11.5 hours ahead, so the two aren't comparable. Replace this item with the morning-forecast errors from find_similar_days. All five similar days came in under their morning forecasts: D-1 by 974 MW (76,952 forecast, 75,979 actual), D-87 by 1,309 MW, D-381 by 1,620 MW, D-451 by 2,653 MW and D-2 by 3,225 MW. The average is about 1,956 MW too high.",
+          "Name the conflict that comes out of those errors and show what it means for the margin. Taking the average 1,956 MW off the 16:00 forecast of 79,172 MW gives about 77,216 MW, still about 1,238 MW above the 75,979 MW month peak. Taking off the worst miss (D-2, 3,225 MW) gives about 75,947 MW, about 31 MW below the peak. So 4 of the 5 past errors would still put today above the month peak and 1 would not. This error is larger than the model's −1,123 MW bias, so the 78,049 MW figure in item 5 shouldn't be presented as the conservative case. The curtail decision and the 0.70 confidence can probably stay, because the $800 cost is far below the $15,000 at stake, but the evidence has to show this.",
+          "Evidence item 7 says today's peak temperatures will be much hotter than recent days, but it compares two different measures. The get_intervals temp_f column, which peaked at about 92–93°F on D-3 to D-1, is a single unlabeled value. Today's figures (Austin 101°F, Dallas 100°F, Houston 97°F, San Antonio 98°F) are per-city values from get_weather, issued at D-1. Either compare the same measure across days or soften the claim to say only that today's city forecasts are in the high 90s to low 100s, from a forecast issued 24 hours ago."
+        ],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}
