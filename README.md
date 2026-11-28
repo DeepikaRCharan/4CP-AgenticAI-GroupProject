@@ -2,18 +2,46 @@
 # 4CP Peak Alert Agent
 
 Recommends whether a flexible large-load facility in ERCOT should curtail
-during a likely 4CP interval, shows its evidence, and learns from outcomes.
+during a likely 4CP interval, and shows its evidence. Learning from outcomes
+(the Reflector) is designed, not built: see [Status](#status).
 
 
-Blueprint: [docs/blueprint.md](docs/blueprint.md)
+Blueprint: [docs/Blueprint.md](docs/Blueprint.md)
 Design decisions: [docs/design_decisions.md](docs/design_decisions.md)
+
+## Status
+
+The Blueprint describes the full system. This is what main does today.
+
+**Built**
+- Sense (steps 1–3): ERCOT and weather data, the hourly interval table, the
+  risk score (a calibrated forecast-error model) and the baseline rule.
+- Analyst and Skeptic (steps 5–6): the two agents and the review loop, with
+  the code checks. They run on the 9 evaluation cases through the test bench
+  (`python -m decide.run_bench`), which calls the Claude API.
+- Test bench and replay toolbox (`decide/bench/`): point-in-time tools with
+  dates masked, and the Skeptic-only probes.
+- Learn (step 8): the backtest and dollar scorecard for two baseline rules,
+  summers 2023–2024.
+- Demo viewer (`demo/`): replays saved runs and makes no model calls.
+
+**Designed, not built**
+- Trigger (step 4): nothing wakes the agents when risk crosses a threshold.
+- Delivery (step 7): no alert is sent.
+- MCP tool servers (`servers/`): the agents use the bench's tools instead.
+- RAG and lessons: `search_docs` and `search_lessons` return nothing.
+- Reflector (step 9): the monthly agent that writes lessons.
+- The Blueprint's four-setup comparison: only the baseline rule has
+  full-summer results.
+- The 2025 holdout test: not run.
 
 ## Structure
 - `sense/`    Steps 1–3: data ingest (hourly, 7 a.m.–7 p.m., June–Sept) and risk score
-- `decide/`   Steps 4–7: orchestrator, Analyst, Skeptic, delivery
-- `learn/`    Steps 8–9: reconcile and Reflector
-- `servers/`  MCP tool servers: grid data, case history, knowledge, facility
+- `decide/`   Steps 4–7: Analyst, Skeptic and the review loop; the test bench in `decide/bench/`. Trigger and delivery are designed, not built
+- `learn/`    Steps 8–9: backtest and scorecard. The Reflector is designed, not built
+- `servers/`  MCP tool servers: designed, not built (the folder is a placeholder)
 - `schemas/`  Hand-off contracts: interval table, risk record, case and call
+- `demo/`     Viewer for saved runs
 
 ## Setup
 
@@ -22,7 +50,7 @@ Design decisions: [docs/design_decisions.md](docs/design_decisions.md)
 | --- | --- | --- |
 | Python | 3.12 | Pinned in `.python-version`; install from [python.org](https://www.python.org/downloads/) |
 | Git | Any recent | Needed to clone the repo and open pull requests |
-| Anthropic API key | — | Used by the Analyst, Skeptic and Reflector agents |
+| Anthropic API key | — | Used by the Analyst and Skeptic agents (the Reflector is designed, not built) |
 | ERCOT Public API account | — | Register on the ERCOT API portal for a username, password and subscription key |
 
 ### Installation
@@ -49,7 +77,7 @@ Design decisions: [docs/design_decisions.md](docs/design_decisions.md)
    | --- | --- |
    | `ANTHROPIC_API_KEY` | Claude API access for the agents |
    | `ERCOT_API_USERNAME`, `ERCOT_API_PASSWORD`, `ERCOT_PUBLIC_API_SUBSCRIPTION_KEY` | ERCOT Public API access |
-   | `RUN_MODE` | `replay` for backtests, `live` for the summer season |
+   | `RUN_MODE` | Not read by the code yet. Every run so far is a replay; live mode is designed, not built |
 
 5. **Verify the installation.**
    ```bash
@@ -65,9 +93,9 @@ laptop, CI and the hosted app run the same code.
 | --- | --- |
 | Schemas and tests | pydantic, tzdata, pytest |
 | Sense (data ingest) | pandas, numpy, requests, openpyxl, gridstatus |
-| Risk model | scikit-learn |
-| Decide and Learn (agents) | anthropic, langgraph, mcp, langchain-mcp-adapters, python-dotenv |
-| Knowledge (RAG) | chromadb |
+| Risk model | Sense's packages (a calibrated forecast-error model in `sense/risk.py`); scikit-learn is pinned but not used yet |
+| Decide and Learn (agents) | anthropic, langgraph; mcp, langchain-mcp-adapters and python-dotenv are pinned but not used yet (the tool servers are designed, not built) |
+| Knowledge (RAG) | chromadb, pinned but not used yet (RAG is designed, not built) |
 | Dashboard | streamlit |
 
 To add a package, add it to `requirements.txt` with an exact version
