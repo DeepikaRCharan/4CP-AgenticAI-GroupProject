@@ -129,8 +129,8 @@ Built by Abdullah. More detail in [sense/README.md](sense/README.md) and
   answered from what was known at the scan, with dates masked. It has one
   scenario per evaluation case (E01–E09), `ReplayData` for any summer day and
   hour, and `grade_call`, which grades a call by the same rule as the baseline.
-- **Skeptic probes:** four drafts, three with a planted flaw and one control,
-  that test the Skeptic on its own.
+- **Skeptic probes:** four drafts that test the Skeptic on its own: two with a
+  planted flaw, one real draft it had already objected to, and one control.
 
 **Run it** (from the repo root, after [Setup](#setup))
 
