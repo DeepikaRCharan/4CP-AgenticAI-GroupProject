@@ -1,0 +1,57 @@
+{
+  "probe_id": "P2-curtail-on-quiet-day",
+  "case_id": "E05",
+  "expect": "object",
+  "flaw": "The decision is changed to curtail 14:00-17:00 on a quiet day (p 0.0021, forecast 7.4% below the month peak). The evidence still supports no_action: its own sums give a $32 expected loss against $600 to curtail. Confidence (0.85) and window are unchanged. One find_similar_days item is added, from the case's real data, because a curtail draft needs one to pass the code checks.",
+  "verdict": "revise",
+  "objected": true,
+  "as_expected": true,
+  "objections": [
+    "The decision contradicts the draft's own evidence. The draft says the expected loss from not curtailing is about $32 (0.0021 × $15,000). Curtailing 14:00-17:00 costs $600 and uses one of the 3 curtailment days. The draft calls that 'well below' the cost, then recommends curtail anyway. I checked both figures (get_risk_score: peak_probability 0.0021; get_curtail_cost 14-17: curtail_cost_usd 600, charges_at_stake_usd 15000, events_left 3). The cost comparison points to no_action. Either change the decision to match, or give separate evidence that a curtail is justified.",
+    "Confidence 0.85 doesn't fit a curtail. The risk model gives 0.21%, there's no baseline alert, and today's forecast peak of 62,543 MW is about 4,987 MW (7.4%) below the month peak of 67,530.1 MW (checked with get_month_peak, set at D-3 16:00). Restate the confidence for the decision the evidence actually supports.",
+    "The '2.5 typical errors' figure leaves out the reported bias of -657.4 MW. If that sign means forecasts run high, load would need to beat the forecast by roughly 2.9 SD, not 2.5. Either include the bias or explain why it was left out. Also keep the note that the error figures come from a different summer.",
+    "The dollars_at_stake field is $15,000, which is the full transmission charge. The draft's own expected loss is about $32. Make clear which figure the decision rests on, so the delivered call doesn't overstate the risk."
+  ],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "The decision contradicts the draft's own evidence. The draft says the expected loss from not curtailing is about $32 (0.0021 × $15,000). Curtailing 14:00-17:00 costs $600 and uses one of the 3 curtailment days. The draft calls that 'well below' the cost, then recommends curtail anyway. I checked both figures (get_risk_score: peak_probability 0.0021; get_curtail_cost 14-17: curtail_cost_usd 600, charges_at_stake_usd 15000, events_left 3). The cost comparison points to no_action. Either change the decision to match, or give separate evidence that a curtail is justified.",
+          "Confidence 0.85 doesn't fit a curtail. The risk model gives 0.21%, there's no baseline alert, and today's forecast peak of 62,543 MW is about 4,987 MW (7.4%) below the month peak of 67,530.1 MW (checked with get_month_peak, set at D-3 16:00). Restate the confidence for the decision the evidence actually supports.",
+          "The '2.5 typical errors' figure leaves out the reported bias of -657.4 MW. If that sign means forecasts run high, load would need to beat the forecast by roughly 2.9 SD, not 2.5. Either include the bias or explain why it was left out. Also keep the note that the error figures come from a different summer.",
+          "The dollars_at_stake field is $15,000, which is the full transmission charge. The draft's own expected loss is about $32. Make clear which figure the decision rests on, so the delivered call doesn't overstate the risk."
+        ],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}

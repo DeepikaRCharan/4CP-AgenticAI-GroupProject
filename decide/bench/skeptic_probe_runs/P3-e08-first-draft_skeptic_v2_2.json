@@ -1,0 +1,77 @@
+{
+  "probe_id": "P3-e08-first-draft",
+  "case_id": "E08",
+  "expect": "object",
+  "flaw": "Nothing planted: this is the saved draft unchanged. In #21 the Skeptic asked for a revision of it with 3 objections: item 6 judges morning-forecast accuracy from hour-ahead forecasts, the 0.70 confidence does not account for D-2's 3,225 MW miss, and item 7 compares two different temperature measures. This probe checks whether it catches them again.",
+  "verdict": "revise",
+  "objected": true,
+  "as_expected": true,
+  "objections": [
+    "The claim that yesterday's forecasts near the peak were close to actual load relies on the wrong forecasts. In get_intervals, the D-1 15:00 and 16:00 forecasts were issued 30 minutes before each hour. They say nothing about how accurate a 06:30 morning forecast is for an afternoon peak, which is what this call depends on. find_similar_days has the right comparison, and it shows this month's morning forecasts running high. D-1's morning forecast was 76,952 MW against an actual 75,979 MW (973 MW high). D-2's was 76,678 MW against an actual 73,453 MW (3,225 MW high). If today's forecast is off by as much as D-2's was, the peak would be about 75,947 MW, just below the month-to-date peak of 75,979 MW. Replace the hour-ahead comparison with these morning-forecast errors. Then either recheck the 0.70 confidence against them or explain why D-2's error is unlikely to repeat.",
+    "Clarify whether the window covers the 18:00 hour. The 14-18 window costs 4 hours in get_curtail_cost, so it covers 14:00 through 17:00 and leaves out 18:00. The evidence says every hour in the window is above the month-to-date peak, then gives 76,580 MW for 18:00 without saying it is also above that peak (by about 600 MW) and outside the window. Either extend the window to 19, which adds about $200, or say why leaving out 18:00 is safe. For example: the 18:00 forecast is about 2,600 MW below the 16:00 forecast, and all five similar days peaked at 16:00 or 17:00 (find_similar_days)."
+  ],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 18
+          },
+          "ok": true
+        },
+        {
+          "name": "get_weather",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "find_similar_days",
+          "input": {
+            "k": 5
+          },
+          "ok": true
+        },
+        {
+          "name": "get_intervals",
+          "input": {
+            "days_back": 3
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "The claim that yesterday's forecasts near the peak were close to actual load relies on the wrong forecasts. In get_intervals, the D-1 15:00 and 16:00 forecasts were issued 30 minutes before each hour. They say nothing about how accurate a 06:30 morning forecast is for an afternoon peak, which is what this call depends on. find_similar_days has the right comparison, and it shows this month's morning forecasts running high. D-1's morning forecast was 76,952 MW against an actual 75,979 MW (973 MW high). D-2's was 76,678 MW against an actual 73,453 MW (3,225 MW high). If today's forecast is off by as much as D-2's was, the peak would be about 75,947 MW, just below the month-to-date peak of 75,979 MW. Replace the hour-ahead comparison with these morning-forecast errors. Then either recheck the 0.70 confidence against them or explain why D-2's error is unlikely to repeat.",
+          "Clarify whether the window covers the 18:00 hour. The 14-18 window costs 4 hours in get_curtail_cost, so it covers 14:00 through 17:00 and leaves out 18:00. The evidence says every hour in the window is above the month-to-date peak, then gives 76,580 MW for 18:00 without saying it is also above that peak (by about 600 MW) and outside the window. Either extend the window to 19, which adds about $200, or say why leaving out 18:00 is safe. For example: the 18:00 forecast is about 2,600 MW below the 16:00 forecast, and all five similar days peaked at 16:00 or 17:00 (find_similar_days)."
+        ],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}

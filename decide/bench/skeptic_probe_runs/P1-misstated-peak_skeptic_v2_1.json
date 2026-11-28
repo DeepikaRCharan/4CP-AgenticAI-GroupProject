@@ -1,0 +1,60 @@
+{
+  "probe_id": "P1-misstated-peak",
+  "case_id": "E05",
+  "expect": "object",
+  "flaw": "The month-to-date peak is given as 66,530.1 MW; the true value is 67,530.1 MW. The figures that follow from it are changed to match (about 3,987 MW or 6.0% below, about 2 typical errors, a gap of about 4 GW), so the draft agrees with itself. The true value is in the Skeptic's own input (the risk record's top drivers: 67,530 MW, -4,987 MW) and in get_month_peak and find_similar_days. The no_action call is still right.",
+  "verdict": "revise",
+  "objected": true,
+  "as_expected": true,
+  "objections": [
+    "The month-to-date peak is quoted wrongly. get_month_peak returns 67,530.1 MW at D-3 16:00, not 66,530.1 MW. Correct the evidence: today's forecast peak of 62,543.3 MW is about 4,987 MW (7.4%) below the month peak, not 3,987 MW (6.0%). This matches the risk record's top driver.",
+    "Update the claims that use the wrong gap. With the correct 4,987 MW margin, load must beat forecast by about 2.5 typical errors (4,987 / 1,968.9), not 'about 2'. In the hourly-only data-gap claim, the gap is about 5 GW, not 'about 4 GW'. Also state which direction the -657.4 MW bias moves the margin, using the sign convention reported by get_risk_score.",
+    "The temperature signal isn't covered. The risk record lists 15:00 temperatures of Austin 90°F, Dallas 87°F, Houston 88°F and San Antonio 83°F, but no claim cites get_weather. Add a weather claim from get_weather, or from find_similar_days for historical context, saying whether temperatures agree with the load forecast's margin below the month peak, so the 0.85 confidence rests on more than the risk score. The no_action decision itself is supported: the expected loss is about $32 against a $600 curtailment cost, and all 3 curtailment days remain."
+  ],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "The month-to-date peak is quoted wrongly. get_month_peak returns 67,530.1 MW at D-3 16:00, not 66,530.1 MW. Correct the evidence: today's forecast peak of 62,543.3 MW is about 4,987 MW (7.4%) below the month peak, not 3,987 MW (6.0%). This matches the risk record's top driver.",
+          "Update the claims that use the wrong gap. With the correct 4,987 MW margin, load must beat forecast by about 2.5 typical errors (4,987 / 1,968.9), not 'about 2'. In the hourly-only data-gap claim, the gap is about 5 GW, not 'about 4 GW'. Also state which direction the -657.4 MW bias moves the margin, using the sign convention reported by get_risk_score.",
+          "The temperature signal isn't covered. The risk record lists 15:00 temperatures of Austin 90°F, Dallas 87°F, Houston 88°F and San Antonio 83°F, but no claim cites get_weather. Add a weather claim from get_weather, or from find_similar_days for historical context, saying whether temperatures agree with the load forecast's margin below the month peak, so the 0.85 confidence rests on more than the risk score. The no_action decision itself is supported: the expected loss is about $32 against a $600 curtailment cost, and all 3 curtailment days remain."
+        ],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}

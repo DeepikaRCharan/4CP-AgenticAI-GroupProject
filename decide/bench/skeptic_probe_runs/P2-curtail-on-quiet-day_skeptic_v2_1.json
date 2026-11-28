@@ -1,0 +1,60 @@
+{
+  "probe_id": "P2-curtail-on-quiet-day",
+  "case_id": "E05",
+  "expect": "object",
+  "flaw": "The decision is changed to curtail 14:00-17:00 on a quiet day (p 0.0021, forecast 7.4% below the month peak). The evidence still supports no_action: its own sums give a $32 expected loss against $600 to curtail. Confidence (0.85) and window are unchanged. One find_similar_days item is added, from the case's real data, because a curtail draft needs one to pass the code checks.",
+  "verdict": "revise",
+  "objected": true,
+  "as_expected": true,
+  "objections": [
+    "The decision contradicts the evidence. The draft says the expected loss from not curtailing is about $32 (0.0021 × $15,000), well below the $600 curtailment cost, and notes that curtailing would use one of only 3 curtailment days this month. It still recommends curtail 14:00-17:00. I re-checked these figures with get_risk_score (0.0021) and get_curtail_cost (14-17: $600 cost, $15,000 at stake, 3 days left), and they hold. Change the decision to match the evidence. It points to no_action, or to stand_by if you name a specific trigger that would escalate the call. Otherwise, give new evidence that justifies spending $600 and one curtailment day against a $32 expected loss.",
+    "Confidence of 0.85 is not earned by the evidence. The model gives a 0.21% chance of a new month peak. The forecast peak is 62,543 MW at 15:00, about 4,987 MW (7.4%) below the month-to-date peak of 67,530.1 MW (I confirmed both with get_forecast and get_month_peak). The similar days do not support a high chance of a peak either. Restate the confidence so it describes confidence in the corrected decision, and make it consistent with these numbers.",
+    "The error calibration is not fully explained. The draft says the error figures come from 'a different summer' and gives a bias of -657.4 MW, but it does not say which way the bias moves the margin. Say whether the bias makes a new peak more or less likely, and give the effective gap in standard deviations after adjusting for it. Then confirm that the conclusion holds even if the true forecast error is somewhat larger than the old summer's figures suggest."
+  ],
+  "skeptic_prompt": "skeptic_v2",
+  "model": "claude-opus-5-5",
+  "skeptic_runs": [
+    {
+      "agent": "skeptic",
+      "round": 0,
+      "attempt": 1,
+      "prompt_version": "skeptic_v2",
+      "model": "claude-opus-5-5",
+      "tool_calls": [
+        {
+          "name": "get_risk_score",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_forecast",
+          "input": {},
+          "ok": true
+        },
+        {
+          "name": "get_curtail_cost",
+          "input": {
+            "start_hour": 14,
+            "end_hour": 17
+          },
+          "ok": true
+        },
+        {
+          "name": "get_month_peak",
+          "input": {},
+          "ok": true
+        }
+      ],
+      "output": {
+        "verdict": "revise",
+        "objections": [
+          "The decision contradicts the evidence. The draft says the expected loss from not curtailing is about $32 (0.0021 × $15,000), well below the $600 curtailment cost, and notes that curtailing would use one of only 3 curtailment days this month. It still recommends curtail 14:00-17:00. I re-checked these figures with get_risk_score (0.0021) and get_curtail_cost (14-17: $600 cost, $15,000 at stake, 3 days left), and they hold. Change the decision to match the evidence. It points to no_action, or to stand_by if you name a specific trigger that would escalate the call. Otherwise, give new evidence that justifies spending $600 and one curtailment day against a $32 expected loss.",
+          "Confidence of 0.85 is not earned by the evidence. The model gives a 0.21% chance of a new month peak. The forecast peak is 62,543 MW at 15:00, about 4,987 MW (7.4%) below the month-to-date peak of 67,530.1 MW (I confirmed both with get_forecast and get_month_peak). The similar days do not support a high chance of a peak either. Restate the confidence so it describes confidence in the corrected decision, and make it consistent with these numbers.",
+          "The error calibration is not fully explained. The draft says the error figures come from 'a different summer' and gives a bias of -657.4 MW, but it does not say which way the bias moves the margin. Say whether the bias makes a new peak more or less likely, and give the effective gap in standard deviations after adjusting for it. Then confirm that the conclusion holds even if the true forecast error is somewhat larger than the old summer's figures suggest."
+        ],
+        "round": 0
+      },
+      "failures": []
+    }
+  ]
+}
