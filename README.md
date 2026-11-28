@@ -112,6 +112,65 @@ The dashboard is hosted on Streamlit Community Cloud with Python 3.12.
 API keys are stored in the app's Streamlit secrets and are never committed
 to the repository.
 
+## Sense, test bench and replay
+
+Built by Abdullah. More detail in [sense/README.md](sense/README.md) and
+[decide/bench/README.md](decide/bench/README.md).
+
+**What it does**
+- **Sense (steps 1–3, `sense/`):** pulls ERCOT load, load forecast, wind and
+  solar, each row with its publish time, and temperatures for Dallas, Houston,
+  Austin and San Antonio. For any scan time it builds a snapshot of only what
+  was published by then, flags gaps instead of filling them, and scores the
+  chance that today beats the month-to-date peak.
+- **Data:** processed Sense data for June–September in `data/backtest/`
+  (2023–2024, for tuning) and `data/holdout/` (2025, final test only).
+- **Test bench (`decide/bench/`):** the 11 tools the Analyst and Skeptic call,
+  answered from what was known at the scan, with dates masked. It has one
+  scenario per evaluation case (E01–E09), `ReplayData` for any summer day and
+  hour, and `grade_call`, which grades a call by the same rule as the baseline.
+- **Skeptic probes:** four drafts, three with a planted flaw and one control,
+  that test the Skeptic on its own.
+
+**Run it** (from the repo root, after [Setup](#setup))
+
+```bash
+python -m pytest sense decide/bench                       # offline, no keys
+python -m decide.bench.replay --day 2024-08-20 --hour 9   # one scan as the agents see it; offline, about 1.5 min
+python -m decide.bench.skeptic_probe --check              # checks the probe drafts; no API calls
+python -m decide.bench.skeptic_probe --repeat 2           # 8 Skeptic reviews; calls the Claude API and costs money
+```
+
+Pulling new data needs the ERCOT variables in `.env` (weather needs no key);
+see [sense/README.md](sense/README.md#run-it).
+
+**Not working yet**
+- **Nothing runs live.** `python -m sense scan --loop` pulls and scores every
+  hour from 7 a.m. to 6 p.m., June to September, but the risk record isn't saved or
+  passed on, and no trigger wakes the agents. It has never run in season: the
+  project started after summer 2026.
+- **The Sense command line can't read the committed data.** `snapshot`,
+  `score` and `calibrate` read `data/processed/`, which `pull` fills, so they
+  need ERCOT keys. Without keys, use the replay above or `learn.run`.
+- **Day 1 of each month isn't a forecast.** There's no month-to-date peak yet,
+  so the score is 1.0 by rule.
+- **The risk model is simple.** It uses one forecast-error size and bias per
+  summer, for every hour and temperature. It isn't ML; scikit-learn is pinned
+  but unused.
+- **Three tools return nothing:** `search_docs`, `search_lessons` and
+  `get_past_calls`. There's no knowledge base, lessons or call history yet.
+- **The agents have run only on the nine cases.** `ReplayData` can build any
+  summer day, but there's been no full-summer agent run, and nothing has run on
+  the 2025 holdout.
+- **Replay doesn't count curtailed hours.** `curtailment_used` stays 0; only
+  the curtail days passed in count toward the monthly cap.
+- **Saved runs show "Â°F".** The 19 traces in `demo/traces` were saved before
+  the UTF-8 fix and keep what the agents saw. Results are unchanged, and new
+  runs are correct.
+- **The probes are easy.** Each planted flaw is visible in the Skeptic's own
+  input, and each probe ran twice. They show the Skeptic catches a wrong number
+  and a call that contradicts its evidence, not subtle flaws.
+
 ## Working rules
 - Never commit `.env` or data files. The exceptions are `data/backtest/`
   (2023–2024, for tuning) and `data/holdout/` (2025, final test only); see
