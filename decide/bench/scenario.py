@@ -294,12 +294,12 @@ def build_scenario(
 
 
 def load_cases(path: Path = CASES_PATH) -> list[dict]:
-    with path.open(newline="") as f:
+    with path.open(newline="", encoding="utf-8") as f:
         return list(csv.DictReader(f))
 
 
 def load_scenario(case_id: str, directory: Path = SCENARIO_DIR) -> dict:
-    return json.loads((directory / f"{case_id}.json").read_text())
+    return json.loads((directory / f"{case_id}.json").read_text(encoding="utf-8"))
 
 
 def build_all(
@@ -329,7 +329,7 @@ def build_all(
             raise ValueError(f"no other summer to calibrate {case['case_id']} on")
         sc = build_scenario(case, data, features, calib[other[0]], cfg, hour)
         path = out_dir / f"{case['case_id']}.json"
-        path.write_text(json.dumps(sc, indent=1, ensure_ascii=False) + "\n")
+        path.write_text(json.dumps(sc, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
         written.append(path)
     return written
 

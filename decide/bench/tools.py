@@ -39,7 +39,7 @@ BENCH_ONLY = "bench"  # facility.json key the agents never see (source, sensitiv
 def load_facility(**overrides: Any) -> dict:
     """facility.json as a dict, with any field overridden, e.g. for a cost
     sensitivity run: ``load_facility(curtail_cost_per_mwh=400.0)``."""
-    facility = json.loads(FACILITY_PATH.read_text())
+    facility = json.loads(FACILITY_PATH.read_text(encoding="utf-8"))
     unknown = set(overrides) - set(facility)
     if unknown:
         raise KeyError(f"facility.json has no field(s) {sorted(unknown)}")
