@@ -11,11 +11,11 @@ Live viewer of saved runs: https://4cp-agenticai-groupproject-publiclink.streaml
 
 The system is designed to run hourly from 7 a.m. to 7 p.m., June to September, in three stages. Today it runs as replay on saved data.
 
-**Sense** is plain code. It pulls grid and weather data and turns it into a risk score. The agents are only started when the score crosses a threshold, so most hours never involve them.
+**Sense** is plain code. It pulls grid and weather data and turns it into a risk score. The agents are only started when the score crosses a threshold (not built yet), so most hours never involve them.
 
 **Decide** has two agents. The Analyst reads the evidence and drafts a call. The Skeptic reviews the draft and approves it, revises it, or downgrades it, with at most two rounds of pushback. The Analyst stays the only author of the call and has to accept or rebut each objection, with a reason. In the design, code then delivers the final call to a person (delivery is not built yet).
 
-**Learn** compares each call with what actually happened. Once a month a Reflector agent writes three to five short lessons, and the team approves them before the Analyst can use them.
+**Learn** compares each call with what actually happened. Once a month a Reflector agent writes three to five short lessons (not built yet), and the team approves them before the Analyst can use them.
 
 ## Status
 
@@ -165,7 +165,7 @@ API keys stay in `.env`, which is git-ignored, and are never committed.
 
 ## Results and limits
 
-**Agents vs the simple rule, on the 9 fixed evaluation cases (E01 to E09).** Both Analyst prompt versions get 6 of 9 cases right. The rule gets 4 of 9 as run (cap on) and 5 of 9 on its own call before the monthly cap, which is the fair comparison because the agent runs had no cap. The agents win E04 and E09; the rule wins E03; the rest are the same. Of the three near-miss cases (E07 to E09), E07 and E08 fool both the agents and the rule; only the agents pass E09. Nine cases is a small sample. Sources: `demo/traces/` for the agents and `learn/runs/baseline-2023-2024/eval_cases.csv` for the rule's as-run result. The pre-cap result is derived from the `uncapped_window` columns in that run's `backtest.csv` and is not stored as a separate file.
+**Agents vs the simple rule, on the 9 fixed evaluation cases (E01 to E09).** Both Analyst prompt versions get 6 of 9 cases right. The rule gets 4 of 9 as run (cap on) and 5 of 9 on its own call before the monthly cap, which is the fair comparison because the agent runs had no cap. The agents win E04 and E09; the rule wins E03; the rest are the same. Before the cap, E07 and E08 fool both the agents and the rule; as run, the cap turns the rule's calls on those two days into stand_by, which counts as right. Only the agents pass E09. Nine cases is a small sample. Sources: `demo/traces/` for the agents and `learn/runs/baseline-2023-2024/eval_cases.csv` for the rule's as-run result. The pre-cap result is derived from the `uncapped_window` columns in that run's `backtest.csv` and is not stored as a separate file.
 
 **The simple rule, 2023-24 replay at $200/MWh.** The rule curtails whenever today looks as high as the month's highest day so far. It caught 1 of 8 official peaks and netted -$3,600. Of its 24 curtail days, 23 were false alarms. They used up the 3-day cap, and the cap blocked 6 of the 7 peaks the rule missed. Its one hit fell on the first day of a month, when no highest-so-far exists and the risk score is 1.0 by rule, so that hit says little about the rule. A variant that skips day 1 netted -$17,400 and freed none of the blocked peaks. The problem is how often the rule alerts. Files: `learn/runs/baseline-2023-2024/` and `learn/runs/ab-2023-2024/`.
 
@@ -181,7 +181,7 @@ Known limits and next steps:
 - The Analyst prompt does not list data flags such as `no_month_peak`, although the code sends them.
 - On a downgraded call the Analyst's original confidence is kept, not recalculated. The viewer labels it "Analyst's confidence".
 - 2023 days are scored with 2024's calibration, so 2023 results are a retrospective check and not a forward test.
-- The saved runs and probe runs show "Â°F" in some risk records. They were saved before the UTF-8 fix (#25), and the agents saw the same text. Results are unchanged.
+- The 19 saved runs in `demo/traces/` store "Â°F" in their risk records. They were saved before the UTF-8 fix ([#25](https://github.com/DeepikaRCharan/4CP-AgenticAI-GroupProject/pull/25)), and the agents saw the same text. The viewer shows "°F" since [#29](https://github.com/DeepikaRCharan/4CP-AgenticAI-GroupProject/pull/29). Results are unchanged.
 
 ## Sense, test bench and replay
 
@@ -217,7 +217,7 @@ see [sense/README.md](sense/README.md#run-it).
 
 **Not working yet**
 - **Nothing runs live.** `python -m sense scan --loop` pulls and scores every
-  hour from 7 a.m. to 7 p.m., June to September, but the risk record isn't saved or
+  hour from 7 a.m. to 6 p.m., June to September, but the risk record isn't saved or
   passed on, and no trigger wakes the agents. It has never run in season: the
   project started after summer 2026.
 - **The Sense command line can't read the committed data.** `snapshot`,
@@ -235,9 +235,9 @@ see [sense/README.md](sense/README.md#run-it).
   the 2025 holdout.
 - **Replay doesn't count curtailed hours.** `curtailment_used` stays 0; only
   the curtail days passed in count toward the monthly cap.
-- **Saved runs show "Â°F".** The 19 traces in `demo/traces` were saved before
-  the UTF-8 fix and keep what the agents saw. Results are unchanged, and new
-  runs are correct.
+- **Saved runs store "Â°F".** The 19 traces in `demo/traces` were saved before
+  the UTF-8 fix and keep what the agents saw. The viewer shows "°F" since [#29](https://github.com/DeepikaRCharan/4CP-AgenticAI-GroupProject/pull/29).
+  Results are unchanged, and new runs are correct.
 - **The probes are easy.** Each planted flaw is visible in the Skeptic's own
   input, and each probe ran twice. They show the Skeptic catches a wrong number
   and a call that contradicts its evidence, not subtle flaws.
@@ -315,7 +315,7 @@ Each owner's section says what was built and how to run it. Atang's and Abdullah
 
 The Learn stage replays summers 2023 and 2024 (244 days) at the 7 a.m. scan, applies the facility's hard rules, and scores each call against ERCOT's official 4CP list. It runs offline, needs no API key and costs $0.
 
-Run it (about 5.5 minutes, one command):
+Run it (about 5.5 minutes per full replay; Baseline B is a second replay):
 
 ```
 python -m learn.run --out learn/runs/baseline-2023-2024 --overwrite
@@ -325,7 +325,7 @@ python -m learn.compare learn/runs/baseline-2023-2024 learn/runs/baseline-b-2023
 
 Rules applied after the policy proposes a call: a curtail needs 2 hours of notice, and at most 3 curtail days per month (a 4th becomes stand_by, never edited). A call earns the $15,000 only if it holds under both readings of ERCOT's timestamp. Net = charges avoided minus curtailment cost. Missed peaks are reported as lost savings but never subtracted.
 
-Outputs per run folder: `backtest.csv`, `scorecard.csv`, `peak_outcomes.csv`, `false_alarms.csv`, `eval_cases.csv`, `run.json` (records the git commit, calibration source and file hashes).
+Outputs per run folder: `backtest.csv`, `scorecard.csv`, `peak_outcomes.csv`, `false_alarms.csv`, `eval_cases.csv`, `totals.csv`, `run.json` (records the git commit, calibration source and file hashes).
 
 Each summer is scored with the other summer's calibration, never its own. The 2025 holdout is refused by the runner and has not been run.
 
