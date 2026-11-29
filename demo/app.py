@@ -165,7 +165,8 @@ def show_run(run: dict) -> None:
     cols[0].metric("Peak probability", f"{record['peak_probability']:.0%}")
     cols[1].metric("Likely window", window(record["likely_window"]))
     cols[2].metric("Baseline rule", "Alert" if record["baseline_alert"] else "No alert")
-    st.markdown("Top drivers: " + "; ".join(record["top_drivers"]))
+    # Runs saved before #25 store "Â°", as the agents saw it; show "°" here and leave the files as they are.
+    st.markdown("Top drivers: " + "; ".join(d.replace("Â°", "°") for d in record["top_drivers"]))
 
     st.subheader("2. Analyst and Skeptic")
     for item in run.get("trace", []):

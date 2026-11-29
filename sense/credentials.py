@@ -37,7 +37,7 @@ def load_env_file(
     if not path.is_file():
         return []
     loaded = []
-    for line in path.read_text().splitlines():
+    for line in path.read_text(encoding="utf-8-sig").splitlines():  # -sig: Notepad may add a BOM
         line = line.strip()
         if not line or line.startswith("#") or "=" not in line:
             continue

@@ -6,9 +6,9 @@ chance that today beats the month-to-date peak.
 ## Run it
 
 ```bash
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt gridstatus   # gridstatus not yet in requirements.txt
-.venv/bin/python -m pytest                              # offline; no keys needed
+python3.12 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m pytest sense                        # offline; no keys needed
 ```
 
 ERCOT needs three variables in `.env` (the names gridstatus reads):
@@ -16,16 +16,18 @@ ERCOT needs three variables in `.env` (the names gridstatus reads):
 
 ```bash
 .venv/bin/python -m sense check-env                                   # names only, never values
-.venv/bin/python -m sense pull --start 2025-07-01 --end 2025-08-01    # ERCOT + coverage report
+.venv/bin/python -m sense pull --start 2024-08-01 --end 2024-09-01    # ERCOT + coverage report
 .venv/bin/python -m sense probe --date 2023-06-15                     # does the archive go back that far?
-.venv/bin/python -m sense weather --start 2025-07-01 --end 2025-08-01 # Open-Meteo history
+.venv/bin/python -m sense weather --start 2024-08-01 --end 2024-09-01 # Open-Meteo history
 .venv/bin/python -m sense weather --start 2026-06-01 --end 2026-06-02 --mode live   # NWS
-.venv/bin/python -m sense calibrate --start 2025-06-01 --end 2025-07-01   # June 2025: sd 2471, bias -496
-SENSE_FORECAST_ERROR_SD_MW=2471 SENSE_FORECAST_ERROR_BIAS_MW=-496 \
-  .venv/bin/python -m sense score --as-of 2025-07-30T07:00-05:00
+.venv/bin/python -m sense calibrate --start 2023-06-01 --end 2023-10-01   # summer 2023 (pull it first): sd 1638, bias -1123
+SENSE_FORECAST_ERROR_SD_MW=1638 SENSE_FORECAST_ERROR_BIAS_MW=-1123 \
+  .venv/bin/python -m sense score --as-of 2024-08-20T07:00-05:00
 ```
 
-Data goes to `data/raw/` and `data/processed/` (both git-ignored).
+Data goes to `data/raw/` and `data/processed/` (both git-ignored). The examples
+calibrate on 2023 and score 2024, never 2025: 2025 is the holdout
+(`data/holdout/README.md`).
 
 ## What's where
 
