@@ -108,9 +108,19 @@ conflicts and runs the test suite. A pull request should not be merged
 while this check is failing.
 
 ### Deployment
-The dashboard is hosted on Streamlit Community Cloud with Python 3.12.
-API keys are stored in the app's Streamlit secrets and are never committed
-to the repository.
+The demo viewer is hosted on Streamlit Community Cloud:
+https://4cp-agenticai-groupproject-publiclink.streamlit.app/
+
+It builds from `main` with `demo/requirements.txt` and only reads the saved
+runs in `demo/traces/`, so it needs no API key and makes no model calls. To
+run the same page on your own laptop:
+
+```bash
+pip install -r demo/requirements.txt
+streamlit run demo/app.py --server.address localhost
+```
+
+API keys stay in `.env`, which is git-ignored, and are never committed.
 
 ## Sense, test bench and replay
 
@@ -170,6 +180,64 @@ see [sense/README.md](sense/README.md#run-it).
 - **The probes are easy.** Each planted flaw is visible in the Skeptic's own
   input, and each probe ran twice. They show the Skeptic catches a wrong number
   and a call that contradicts its evidence, not subtle flaws.
+
+## Analyst and Skeptic orchestration, environment
+
+Built by Atang. The rules the code enforces are listed in
+[docs/code_checks.md](docs/code_checks.md).
+
+**What it does**
+- **The review loop (`decide/graph.py`, `decide/nodes.py`):** the Analyst and
+  Skeptic as LangGraph nodes. The Analyst drafts a call; code checks it; the
+  Skeptic approves, revises or downgrades it; a revise goes back to the
+  Analyst, at most 2 rounds. A draft that fails its checks twice, a review that
+  fails twice, or 2 rounds without approval all end in `stand_by`.
+- **The agent runner (`decide/agent.py`):** a tool loop on Claude Opus 5.5 with
+  structured output, so every answer must parse as a `Call` or `Review`. It
+  handles refusals (with the API's server-side fallback) and cut-off answers,
+  and logs the model that actually answered.
+- **The code checks (`decide/checks.py`):** window not in the past, 2 hours'
+  notice, the monthly cap of 3 curtail days, every evidence item names a tool
+  called in that run, a curtail is grounded in grid data and similar days,
+  every objection is answered, and downgrade only from a curtail.
+- **Read-only tools (`decide/tools.py`):** any toolbox offering a tool outside
+  the 11 read-only names is refused before an agent runs.
+- **Masked inputs (`decide/inputs.py`):** in replay, the agents get "D0 07:00",
+  the month and weekday/weekend, never the real date.
+- **Bench runner (`decide/run_bench.py`):** runs the nine evaluation cases
+  through the real graph, grades each call with `grade_call` and saves the run
+  for the viewer. The first live run, 9 cases on `analyst_v2` and `analyst_v3`
+  plus one monthly-cap run, is in `demo/traces/`: both versions agree on 6 of 9.
+- **Environment:** pinned `requirements.txt`, Python 3.12 in
+  `.python-version`, and CI on Windows and Linux for every pull request.
+
+**Run it** (from the repo root, after [Setup](#setup))
+
+```bash
+python -m pytest decide                                   # offline, no keys
+python -m decide.run_bench --compare analyst_v2 analyst_v3   # table from the saved runs; no API calls
+python -m decide.run_bench E01 E05 E07                    # calls the Claude API; about $0.25-0.50 a case
+python -m decide.run_bench --all --analyst-prompt path/to/prompt.md   # all nine on another Analyst prompt
+python -m decide.run_bench E05 --events-used 3            # no curtail days left: the monthly cap
+```
+
+Running cases needs `ANTHROPIC_API_KEY` in `.env`. Each run is saved to
+`demo/traces/` unless you pass `--no-save`.
+
+**Not working yet**
+- **No trigger and no delivery.** Nothing wakes the agents when risk crosses a
+  threshold, and no alert is sent; the graph never sets `delivered_at`.
+- **The agents only run on the bench's tools.** `servers/` is a placeholder, so
+  there is no live toolbox.
+- **The Skeptic never overturned a wrong final call.** In the live run it asked
+  for a revision in 7 of 18 runs (22 objections) and improved the evidence, but
+  E03, E07 and E08 ended wrong either way.
+- **`analyst_v3` changed no decisions.** It made the same call as `analyst_v2`
+  on all nine cases, at about twice the cost.
+- **Each case ran once per prompt version.** Model answers vary between runs,
+  so the 6 of 9 is one sample, not an average.
+- **A downgraded call keeps the Analyst's confidence.** The team chose this for
+  the freeze; the viewer labels it "Analyst's confidence".
 
 ## Working rules
 - Never commit `.env` or data files. The exceptions are `data/backtest/`
