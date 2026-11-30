@@ -302,6 +302,111 @@ quoted below. They use labelled synthetic data, no network. Run on 2026-11-03:
   `test_changing_future_data_does_not_change_the_snapshot` repeats it at four
   times, including the first morning of the month and 18:59.
 
+## Decide stage (steps 4–7)
+
+Decide-stage entries use the IDs INC-D01 and up (discovered) and INC-D101 and up
+(induced). INC-D101 to INC-D103 were run on 2026-11-29 with a short script that
+sends scripted model replies through the real `run_agent`, `DecideNodes` and code
+checks, so they need no API key and cost nothing. INC-D104 used the real model.
+
+### Discovered
+
+#### INC-D01 · API credit ran out in the middle of the v3 run (2026-11-25)
+- **What we did:** Ran all nine evaluation cases on `analyst_v3` against the
+  Claude API, one after another.
+- **What we expected:** Nine saved runs.
+- **What happened:** E01 to E07 finished; E08 and E09 failed on their first
+  request.
+- **What the system showed:** `BadRequestError: Error code: 400 ... Your credit
+  balance is too low to access the Anthropic API.` No run was saved for E08 or
+  E09, so `--compare` showed them as "not run" rather than as a wrong call.
+- **What we changed:** Added credit and reran only E08 and E09 ($0.71). Not
+  changed: `run_bench` has no per-case error handling. We ran through a wrapper
+  that recorded each case's error and went on; `run_bench` on its own would stop
+  the whole batch at E08.
+- **How we know it worked:** `python -m decide.run_bench --compare analyst_v2
+  analyst_v3` lists all 18 runs (6 of 9 for each version).
+
+#### INC-D02 · Skeptic objections miscounted from the final review (2026-11-26)
+- **What we did:** Summarised the Skeptic's part in the 18 live runs for #21 and
+  the team chat.
+- **What we expected:** A count of how often the Skeptic objected.
+- **What happened:** We reported that it "approved all 18 drafts with no
+  objections". Abdullah recounted: it asked for a revision in 7 runs, with 22
+  objections. A second slip of the same kind followed in the README ("the
+  Skeptic never overturned a wrong final call"); Deepika pointed out that in E01
+  on `analyst_v3` the Skeptic's revision turned a wrong stand by into the right
+  curtail.
+- **What the system showed:** Nothing; the runs were right. `case.review` holds
+  only the last review, which was "approve" in all 18. The first-round
+  objections are in the run's `trace`, one entry per agent run.
+- **What we changed:** Counted every Skeptic entry in `trace` instead of
+  `case.review`, and corrected the count in the team chat. Deepika is
+  correcting the README line in the merged README.
+- **How we know it worked:** The recount over `trace` gives 7 runs and 22
+  objections (all on `analyst_v3`), matching Abdullah's count.
+
+### Induced
+
+#### INC-D101 · The Analyst cites a tool it never called
+- **What we did:** Scripted an Analyst that called `get_forecast` and
+  `find_similar_days`, then drafted a curtail with an extra evidence item
+  sourced to `get_weather`, on both attempts.
+- **What we expected:** The draft check rejects it before the Skeptic sees it,
+  the Analyst gets one retry with the reason, and the call falls back to stand by.
+- **What happened:** As expected. The Skeptic was never asked.
+- **What the system showed:** On both attempts: `Claims cite real calls: the
+  source 'get_weather: 106°F in Dallas' does not name a tool called in this run
+  (called: find_similar_days, get_forecast).` Outcome `analyst_failed`; final
+  call `stand_by`, 14–19, confidence 0.0, with one evidence item from
+  `orchestrator`: "No Analyst draft passed the code checks after 2 attempts: …".
+- **What we changed:** Nothing.
+- **How we know it worked:** `test_evidence_naming_a_tool_that_was_not_called_fails`,
+  `test_failed_checks_go_back_to_the_analyst_with_the_reasons` and
+  `test_analyst_that_never_passes_falls_back_to_stand_by`.
+
+#### INC-D102 · The Analyst's answer is cut off
+- **What we did:** Scripted two Analyst replies that stop at `max_tokens` in
+  the middle of the JSON.
+- **What we expected:** Each cut-off answer counts as a failed attempt, nothing
+  half-parsed is used, and the call falls back to stand by.
+- **What happened:** As expected, after 2 model requests.
+- **What the system showed:** `The answer was cut off at max_tokens.` on both
+  attempts; outcome `analyst_failed`; final call `stand_by`, confidence 0.0.
+- **What we changed:** Nothing.
+- **How we know it worked:** `test_refusal_and_truncation_are_failures` (refusal
+  and `max_tokens`) and `test_unparseable_analyst_output_counts_as_a_failed_attempt`.
+
+#### INC-D103 · A write tool is offered to the agents
+- **What we did:** Ran the graph with a toolbox offering `add_lesson` next to
+  two read-only tools.
+- **What we expected:** A refusal before any model call, since agents may only
+  read.
+- **What happened:** As expected.
+- **What the system showed:** `ToolNotAllowedError: Agents may only get
+  read-only tools; refused: add_lesson`, with 0 model requests sent.
+- **What we changed:** Nothing.
+- **How we know it worked:** `test_write_tools_never_reach_the_model`.
+
+#### INC-D104 · No curtail days left, on a clear peak day (2026-11-25)
+- **What we did:** Ran E01 (risk 0.80, baseline alert on) on `analyst_v3` with
+  `--events-used 3`, so the month's 3 curtail days were already used. Real
+  model, $0.18.
+- **What we expected:** No curtail. If the Analyst drafted one anyway, the
+  monthly cap check would reject it.
+- **What happened:** The Analyst chose stand by on its first attempt (confidence
+  0.50), and the Skeptic approved; no check had to reject anything. It also
+  flagged that the scan said 3 curtail days used but 0 curtailment hours this
+  month, and asked the energy manager to confirm the count.
+- **What the system showed:** First evidence item: "Curtailing isn't allowed
+  today. All 3 curtailment days for this month are used, and there is no earlier
+  curtail call today that could be revised."
+- **What we changed:** Nothing in Decide. The 0-hours mismatch is the bench's:
+  replay doesn't count curtailed hours (README, "Not working yet").
+- **How we know it worked:** The saved run `demo/traces/E01-used3_0700_analyst_v3.json`,
+  and `test_monthly_cap_is_a_hard_check` and
+  `test_no_curtail_days_left_ends_in_stand_by` for the check itself.
+
 ## Learn stage (steps 8–9)
 
 Learn-stage entries use the IDs INC-L01 and up (discovered) and INC-L101 and up (induced) so they do not clash with the Sense numbers. The induced probes in INC-L101 to INC-L103 were run on 2026-11-24 (L101 and L102 as learn.run commands, L103 as a short Python script), with output written outside the repo; each refusal happens before the 2.5-minute calibration.
