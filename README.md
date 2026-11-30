@@ -165,6 +165,8 @@ API keys stay in `.env`, which is git-ignored, and are never committed.
 
 ## Results and limits
 
+**How a call is scored.** Each day's final call is compared with ERCOT's official 4CP interval for the month. A *hit* is a curtail on the peak day whose window covers that interval. A *miss* is a peak day with no curtail, or a curtail whose window misses the interval. A *false alarm* is a curtail on a day that is not the peak day. A *correct pass* is no curtail on a non-peak day. For dollars, a hit counts only if it holds under both readings of ERCOT's timestamp (start or end of the interval).
+
 **Agents vs the simple rule, on the 9 fixed evaluation cases (E01 to E09).** Both Analyst prompt versions get 6 of 9 cases right. The rule gets 4 of 9 as run (cap on) and 5 of 9 on its own call before the monthly cap, which is the fair comparison because the agent runs had no cap. The agents win E04 and E09; the rule wins E03; the rest are the same. Before the cap, E07 and E08 fool both the agents and the rule; as run, the cap turns the rule's calls on those two days into stand_by, which counts as right. Only the agents pass E09. Nine cases is a small sample. Sources: `demo/traces/` for the agents and `learn/runs/baseline-2023-2024/eval_cases.csv` for the rule's as-run result. The pre-cap result is derived from the `uncapped_window` columns in that run's `backtest.csv` and is not stored as a separate file.
 
 **The simple rule, 2023-24 replay at $200/MWh.** The rule curtails whenever today looks as high as the month's highest day so far. It caught 1 of 8 official peaks and netted -$3,600. Of its 24 curtail days, 23 were false alarms. They used up the 3-day cap, and the cap blocked 6 of the 7 peaks the rule missed. Its one hit fell on the first day of a month, when no highest-so-far exists and the risk score is 1.0 by rule, so that hit says little about the rule. A variant that skips day 1 netted -$17,400 and freed none of the blocked peaks. The problem is how often the rule alerts. Files: `learn/runs/baseline-2023-2024/` and `learn/runs/ab-2023-2024/`.
@@ -194,6 +196,25 @@ Built by Abdullah. More detail in [sense/README.md](sense/README.md) and
   Austin and San Antonio. For any scan time it builds a snapshot of only what
   was published by then, flags gaps instead of filling them, and scores the
   chance that today beats the month-to-date peak.
+- **The risk score (`sense/risk.py`):** the chance that today's highest in-window
+  hour beats the month-to-date peak, `p = Φ((F + bias − M) / sd)`. F is the highest
+  ERCOT load forecast for the hours still ahead today, M is the month's peak so far
+  from published actuals, and bias and sd are the mean and spread of ERCOT's daily
+  peak forecast error (actual − forecast). Φ is the standard normal curve. Example
+  (illustrative): F = 85,000 MW, M = 86,000, bias = −1,123, sd = 1,638 gives
+  z = −1.30 and p ≈ 0.10. Beating the month's peak so far is necessary for a 4CP day
+  but not sufficient (a hotter day can still come), and the score is a baseline, not
+  a trained model. With no peak yet (day 1), p is 1.0 by rule. The baseline alert is
+  the plain rule F ≥ M − margin, with the margin set to 0 MW.
+- **Calibration:** bias and sd are measured per summer, on ERCOT's 7 a.m. forecast
+  of the day's peak against the day's actual in-window peak, over the 122 days from
+  June to September. Each summer is scored with the other summer's numbers: 2023
+  days use 2024's (sd about 1,970 MW, bias about −660) and 2024 days use 2023's
+  (sd about 1,640, bias about −1,120). A negative bias means ERCOT's forecast peak
+  ran higher than the actual. `run.json` in each run folder records them.
+- **Likely window:** the risk record carries a likely window, the run of hours around
+  the forecast peak whose forecast is within one sd of it (just the peak hour when
+  there is no error estimate).
 - **Data:** processed Sense data for June–September in `data/backtest/`
   (2023–2024, for tuning) and `data/holdout/` (2025, final test only).
 - **Test bench (`decide/bench/`):** the 11 tools the Analyst and Skeptic call,
@@ -333,9 +354,20 @@ Details: `learn/README.md`. The scoring code was broken on purpose three ways to
 
 ### Incident log
 
-`docs/incident_log.md` holds 21 entries: 13 problems found along the way (11 in Sense, 2 in Learn) and 8 broken on purpose (4 in Sense, 4 in Learn), each written in six parts: what was done, what was expected, what happened, what the system showed, what changed, and how the fix was confirmed. A separate table, "Test of the tests", records three deliberate breaks of the scoring code. The Decide stage has no entries yet.
+`docs/incident_log.md` holds 27 entries: 15 problems found along the way (11 in Sense, 2 in Decide, 2 in Learn) and 12 broken on purpose (4 in each stage), each written in six parts: what was done, what was expected, what happened, what the system showed, what changed, and how the fix was confirmed. A separate table, "Test of the tests", records three deliberate breaks of the scoring code.
 
 ## Working rules
 - Never commit `.env` or data files. The exceptions are `data/backtest/`
   (2023–2024, for tuning) and `data/holdout/` (2025, final test only); see
   their READMEs.
+
+## Where this stands, and what's next
+
+The two agents, the code checks, the replay test bench, the baseline scorecard and the public viewer are built and tested. On the 9 fixed cases the agents get 6 right against 5 for the plain rule. That is a small sample: it shows the design works, not that it beats the rule over a full summer.
+
+What comes next is the "designed, not built" list under [Status](#status):
+
+- Run the agents over full summers, then the 2025 holdout once, at the end.
+- Build the trigger and delivery, so a high-risk hour wakes the agents and a person gets the alert.
+- Build the Reflector, with the tool servers and lessons it depends on.
+- Run the Blueprint's four-setup comparison.
