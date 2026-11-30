@@ -198,14 +198,17 @@ Built by Abdullah. More detail in [sense/README.md](sense/README.md) and
   chance that today beats the month-to-date peak.
 - **The risk score (`sense/risk.py`):** the chance that today's highest in-window
   hour beats the month-to-date peak, `p = Φ((F + bias − M) / sd)`. F is the highest
-  ERCOT load forecast for the hours still ahead today, M is the month's peak so far
-  from published actuals, and bias and sd are the mean and spread of ERCOT's daily
-  peak forecast error (actual − forecast). Φ is the standard normal curve. Example
-  (illustrative): F = 85,000 MW, M = 86,000, bias = −1,123, sd = 1,638 gives
-  z = −1.30 and p ≈ 0.10. Beating the month's peak so far is necessary for a 4CP day
-  but not sufficient (a hotter day can still come), and the score is a baseline, not
-  a trained model. With no peak yet (day 1), p is 1.0 by rule. The baseline alert is
-  the plain rule F ≥ M − margin, with the margin set to 0 MW.
+  ERCOT load forecast for the in-window hours still ahead today, M is the month's
+  peak so far from published actuals, and bias and sd are the mean and spread of
+  ERCOT's daily peak forecast error (actual − forecast). Φ is the standard normal
+  curve. Example (illustrative): F = 85,000 MW, M = 86,000, bias = −1,123,
+  sd = 1,638 gives z = −1.30 and p ≈ 0.10. Beating the month's peak so far is
+  usually needed for a 4CP day, but it is not enough, since a hotter day can still
+  come. It is not strictly needed either: the score uses hourly load and 4CP is a
+  15-minute interval, and in July 2025 the 4CP day fell 17 MW short of an earlier
+  day's hour (INC-009). The score is a baseline, not a trained model. With no peak
+  yet (day 1 at 7 a.m.), p is 1.0 by rule. The baseline alert is the plain rule
+  F ≥ M − margin, with the margin set to 0 MW.
 - **Calibration:** bias and sd are measured per summer, on ERCOT's 7 a.m. forecast
   of the day's peak against the day's actual in-window peak, over the 122 days from
   June to September. Each summer is scored with the other summer's numbers: 2023
