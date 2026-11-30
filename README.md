@@ -363,7 +363,7 @@ Details: `learn/README.md`. The scoring code was broken on purpose three ways to
 
 ## Where this stands, and what's next
 
-The two agents, the code checks, the replay test bench, the baseline scorecard and the public viewer are built and tested. On the 9 fixed cases the agents get 6 right against 5 for the plain rule. That is a small sample: it shows the design works, not that it beats the rule over a full summer.
+The two agents, the code checks, the replay test bench, the baseline scorecard and the public viewer are built and tested. On the 9 fixed cases the agents get 6 right against 5 for the plain rule (its own call before the cap; 4 as run). That is a small sample: it shows the design works, not that it beats the rule over a full summer.
 
 What comes next is the "designed, not built" list under [Status](#status):
 
