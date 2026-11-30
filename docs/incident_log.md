@@ -344,7 +344,7 @@ checks, so they need no API key and cost nothing. INC-D104 used the real model.
   `case.review`, and corrected the count in the team chat. Deepika is
   correcting the README line in the merged README.
 - **How we know it worked:** The recount over `trace` gives 7 runs and 22
-  objections (all on `analyst_v3`), matching Abdullah's count.
+  objections (19 on `analyst_v3`, 3 on `analyst_v2`), matching Abdullah's count.
 
 ### Induced
 
